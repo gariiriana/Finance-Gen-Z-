@@ -15,6 +15,10 @@ function assertValidShard(shard: number): void {
   }
 }
 
+export function coreBinding(env: ApiEnv): D1Database {
+  return env.CORE;
+}
+
 export function coreDb(env: ApiEnv): CoreDb {
   return drizzle(env.CORE, { schema: coreSchema });
 }

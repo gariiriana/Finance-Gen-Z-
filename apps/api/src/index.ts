@@ -11,13 +11,18 @@ import {
 } from "./middleware/security.js";
 import { handleRoutes } from "./routes/handles.js";
 import { meRoutes } from "./routes/me.js";
+import { createOcrRoutes } from "./routes/ocr.js";
 import { receiptRoutes } from "./routes/receipts.js";
 import { syncRoutes } from "./routes/sync.js";
 import { transactionRoutes } from "./routes/transactions.js";
 import { runDailyMediaCleanup } from "./services/cron.js";
+import type { OcrFetchFn } from "./services/ocr.js";
 import type { ApiEnv } from "./env.js";
 
-export function createApp(options?: { jwksOverride?: JSONWebKeySet }) {
+export function createApp(options?: {
+  jwksOverride?: JSONWebKeySet;
+  ocrFetchOverride?: OcrFetchFn;
+}) {
   const app = new Hono<AppContext>();
 
   app.use("/api/*", apiSecurityHeaders);
@@ -43,12 +48,19 @@ export function createApp(options?: { jwksOverride?: JSONWebKeySet }) {
   app.use("/api/transactions/*", authMiddleware, rateLimitByUser);
   app.use("/api/receipts", authMiddleware, rateLimitByUser);
   app.use("/api/receipts/*", authMiddleware, rateLimitByUser);
+  app.use("/api/ocr", authMiddleware, rateLimitByUser);
 
   app.route("/api/me", meRoutes);
   app.route("/api/handles", handleRoutes);
   app.route("/api/sync", syncRoutes);
   app.route("/api/transactions", transactionRoutes);
   app.route("/api/receipts", receiptRoutes);
+  app.route(
+    "/api/ocr",
+    createOcrRoutes(
+      options?.ocrFetchOverride ? { fetchOverride: options.ocrFetchOverride } : undefined,
+    ),
+  );
 
   app.all("/__/auth/*", async (c) => {
     const incomingUrl = new URL(c.req.url);
