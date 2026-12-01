@@ -1,0 +1,23 @@
+# Rahasia & env lokal
+.env
+.env.*
+!.env.example
+.dev.vars
+**/.dev.vars
+*.local
+service-account*.json
+
+# Build & deps
+node_modules/
+dist/
+.wrangler/
+.vite/
+coverage/
+playwright-report/
+test-results/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
