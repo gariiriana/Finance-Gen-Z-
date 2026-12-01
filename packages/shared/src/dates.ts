@@ -4,11 +4,28 @@ import { format, subMonths } from "date-fns";
 export const APP_TIMEZONE = "Asia/Jakarta";
 
 /**
+ * Formats a UTC millisecond timestamp as local YYYY-MM-DD in America/Los_Angeles (Pacific Time)
+ * for Gemini global daily reset tracking (PRD §11.1).
+ */
+export function toPacificDate(timestampMs: number = Date.now()): string {
+  const z = new TZDate(timestampMs, "America/Los_Angeles");
+  return format(z, "yyyy-MM-dd");
+}
+
+/**
  * Formats a UTC millisecond timestamp as local YYYY-MM-DD in Asia/Jakarta (WIB).
  */
 export function toLocalDateWib(timestampMs: number): string {
   const z = new TZDate(timestampMs, APP_TIMEZONE);
   return format(z, "yyyy-MM-dd");
+}
+
+/**
+ * Formats a UTC millisecond timestamp as YYYY-MM-DDTHH in Asia/Jakarta (WIB) for hourly rate buckets.
+ */
+export function toHourKeyWib(timestampMs: number = Date.now()): string {
+  const z = new TZDate(timestampMs, APP_TIMEZONE);
+  return format(z, "yyyy-MM-dd'T'HH");
 }
 
 /**
