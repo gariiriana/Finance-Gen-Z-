@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --local --port 8787",
+    "dev": "wrangler dev --local --port 8787 --var APP_ENV:development --var FIREBASE_AUTH_EMULATOR_HOST:127.0.0.1:9099",
     "typecheck": "wrangler types && tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate --config=drizzle.core.config.ts && drizzle-kit generate --config=drizzle.data.config.ts && drizzle-kit generate --config=drizzle.media.config.ts"
@@ -13,6 +13,7 @@
     "@fgzm/shared": "workspace:*",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.23",
+    "jose": "6.2.19",
     "zod": "4.6.7"
   },
   "devDependencies": {

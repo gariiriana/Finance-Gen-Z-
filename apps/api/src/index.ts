@@ -1,48 +1,80 @@
 import { APP_NAME } from "@fgzm/shared";
 import { Hono } from "hono";
-import type { ApiEnv } from "./env.js";
+import type { JSONWebKeySet } from "jose";
+import { jsonError, type AppContext } from "./lib/errors.js";
+import { createAuthMiddleware } from "./middleware/auth.js";
+import { rateLimitByIp, rateLimitByUser } from "./middleware/rateLimit.js";
+import {
+  apiSecurityHeaders,
+  applyHtmlSecurityHeaders,
+  bodyLimitMiddleware,
+} from "./middleware/security.js";
+import { handleRoutes } from "./routes/handles.js";
+import { meRoutes } from "./routes/me.js";
 
-export type AppContext = {
-  Bindings: ApiEnv;
-};
+export function createApp(options?: { jwksOverride?: JSONWebKeySet }) {
+  const app = new Hono<AppContext>();
 
-export const app = new Hono<AppContext>();
+  app.use("/api/*", apiSecurityHeaders);
+  app.use("/api/*", rateLimitByIp);
+  app.use("/api/*", bodyLimitMiddleware);
 
-app.use("/api/*", async (c, next) => {
-  const requestId = c.req.header("X-Request-Id") ?? crypto.randomUUID();
-  await next();
-  c.header("X-Request-Id", requestId);
-  c.header("X-Content-Type-Options", "nosniff");
-  c.header("Referrer-Policy", "strict-origin-when-cross-origin");
-  if (!c.res.headers.has("Cache-Control")) {
-    c.header("Cache-Control", "no-store");
-  }
-});
-
-app.get("/api/health", async (c) => {
-  await c.env.CORE.prepare("SELECT 1").first();
-  return c.json({
-    ok: true,
-    app: APP_NAME,
-    env: c.env.APP_ENV,
-    db: "ok",
+  app.get("/api/health", async (c) => {
+    await c.env.CORE.prepare("SELECT 1").first();
+    return c.json({
+      ok: true,
+      app: APP_NAME,
+      env: c.env.APP_ENV,
+      db: "ok",
+    });
   });
-});
 
-app.notFound((c) => {
-  if (c.req.path.startsWith("/api/")) {
-    return c.json(
-      {
-        error: {
-          code: "NOT_FOUND",
-          message: "Endpoint tidak ditemukan.",
-        },
-      },
-      404,
-    );
-  }
-  return c.env.ASSETS.fetch(c.req.raw);
-});
+  const authMiddleware = createAuthMiddleware(options);
+  app.use("/api/me/*", authMiddleware, rateLimitByUser);
+  app.use("/api/me", authMiddleware, rateLimitByUser);
+  app.use("/api/handles/*", authMiddleware, rateLimitByUser);
+
+  app.route("/api/me", meRoutes);
+  app.route("/api/handles", handleRoutes);
+
+  app.all("/__/auth/*", async (c) => {
+    const incomingUrl = new URL(c.req.url);
+    const targetUrl = `https://${c.env.FIREBASE_PROJECT_ID}.firebaseapp.com${incomingUrl.pathname}${incomingUrl.search}`;
+
+    const headers = new Headers(c.req.raw.headers);
+    headers.delete("host");
+    headers.delete("cookie");
+
+    const init: RequestInit = {
+      method: c.req.method,
+      headers,
+      redirect: "manual",
+    };
+
+    if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+      init.body = await c.req.arrayBuffer();
+    }
+
+    const upstream = await fetch(targetUrl, init);
+    return new Response(upstream.body, {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: upstream.headers,
+    });
+  });
+
+  app.notFound(async (c) => {
+    if (c.req.path.startsWith("/api/")) {
+      return jsonError(c, 404, "NOT_FOUND", "Endpoint tidak ditemukan.");
+    }
+    const assetRes = await c.env.ASSETS.fetch(c.req.raw);
+    return applyHtmlSecurityHeaders(assetRes, c.env);
+  });
+
+  return app;
+}
+
+export const app = createApp();
 
 export default {
   fetch: app.fetch,

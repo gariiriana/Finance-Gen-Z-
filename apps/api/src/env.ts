@@ -30,6 +30,7 @@ export interface ApiEnv {
   WORKERS_AI_MODEL_STT: string;
   GEMINI_DAILY_CAP_OCR: string;
   GEMINI_DAILY_CAP_CHAT: string;
+  FIREBASE_AUTH_EMULATOR_HOST?: string;
   GEMINI_API_KEY?: string;
   RECEIPT_ENC_KEYS?: string;
   RECEIPT_ENC_ACTIVE?: string;
