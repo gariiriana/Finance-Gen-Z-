@@ -5,6 +5,7 @@ export * from "./defaults.js";
 export * from "./handle.js";
 export * from "./ledger.js";
 export * from "./money.js";
+export * from "./periods.js";
 export * from "./schemas/me.js";
 export * from "./schemas/sync.js";
 export * from "./shard.js";
