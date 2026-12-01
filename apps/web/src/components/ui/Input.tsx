@@ -3,9 +3,9 @@ import { useId, type InputHTMLAttributes } from "react";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
-  helperText?: string;
-  errorText?: string;
-  warnText?: string;
+  helperText?: string | undefined;
+  errorText?: string | undefined;
+  warnText?: string | undefined;
 }
 
 export function Input({ label, helperText, errorText, warnText, id, style, ...props }: InputProps) {
