@@ -34,6 +34,7 @@ import { TransactionList } from "../transactions/TransactionList.js";
 export interface HomePageProps {
   theme: "light" | "dark";
   onOpenAdd: () => void;
+  onLongPressAdd?: () => void;
   onEditTx: (tx: LocalTransactionRow) => void;
 }
 
@@ -54,7 +55,7 @@ function toRecapInput(row: LocalTransactionRow): RecapTxInput {
   };
 }
 
-export function HomePage({ theme, onOpenAdd, onEditTx }: HomePageProps) {
+export function HomePage({ theme, onOpenAdd, onLongPressAdd, onEditTx }: HomePageProps) {
   const { me, signOut } = useAuth();
   const navigate = useNavigate();
   const userId = me?.id;
@@ -131,6 +132,7 @@ export function HomePage({ theme, onOpenAdd, onEditTx }: HomePageProps) {
       syncStatus={status}
       pendingCount={pendingCount}
       onAddClick={onOpenAdd}
+      {...(onLongPressAdd ? { onAddLongPress: onLongPressAdd } : {})}
       headerRight={
         <Button
           variant="secondary"

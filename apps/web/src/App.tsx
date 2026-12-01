@@ -258,7 +258,7 @@ function AuthenticatedWorkspace({
 }) {
   useSyncLifecycle();
 
-  const { me, getIdToken } = useAuth();
+  const { me, getIdToken, refreshMe } = useAuth();
   const userId = me?.id ?? "";
   const theme = useResolvedTheme(me?.settings.theme);
 
@@ -267,6 +267,7 @@ function AuthenticatedWorkspace({
   const { receipts } = useLocalReceipts(userId);
 
   const [sheetOpen, setSheetOpen] = useState<boolean>(false);
+  const [autoScanTrigger, setAutoScanTrigger] = useState<boolean>(false);
   const [editingTx, setEditingTx] = useState<LocalTransactionRow | null>(null);
   const [deletedTx, setDeletedTx] = useState<LocalTransactionRow | null>(null);
   const undoTimerRef = useRef<number | null>(null);
@@ -281,11 +282,19 @@ function AuthenticatedWorkspace({
 
   const handleOpenAdd = useCallback(() => {
     setEditingTx(null);
+    setAutoScanTrigger(false);
+    setSheetOpen(true);
+  }, []);
+
+  const handleLongPressAdd = useCallback(() => {
+    setEditingTx(null);
+    setAutoScanTrigger(true);
     setSheetOpen(true);
   }, []);
 
   const handleEditTx = useCallback((tx: LocalTransactionRow) => {
     setEditingTx(tx);
+    setAutoScanTrigger(false);
     setSheetOpen(true);
   }, []);
 
@@ -314,7 +323,12 @@ function AuthenticatedWorkspace({
   return (
     <>
       {section === "home" ? (
-        <HomePage theme={theme} onOpenAdd={handleOpenAdd} onEditTx={handleEditTx} />
+        <HomePage
+          theme={theme}
+          onOpenAdd={handleOpenAdd}
+          onLongPressAdd={handleLongPressAdd}
+          onEditTx={handleEditTx}
+        />
       ) : section === "records" ? (
         <RecordsPage theme={theme} onOpenAdd={handleOpenAdd} onEditTx={handleEditTx} />
       ) : section === "wallets" ? (
@@ -334,10 +348,14 @@ function AuthenticatedWorkspace({
           wallets={wallets}
           categories={categories}
           receipts={receipts}
+          ocrConsent={me?.settings.ocrConsent ?? "unset"}
+          autoScanTrigger={autoScanTrigger}
+          onRefreshMe={refreshMe}
           getToken={getIdToken}
           editingTx={editingTx}
           onClose={() => {
             setSheetOpen(false);
+            setAutoScanTrigger(false);
           }}
           onDeleted={handleDeleted}
         />

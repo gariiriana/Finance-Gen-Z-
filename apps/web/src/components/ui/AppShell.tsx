@@ -1,5 +1,5 @@
 import { Home, ListOrdered, Menu, PieChart, Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { NavLink } from "react-router";
 import { ID_TEXT } from "../../i18n/id.js";
 import { BrandLogo } from "./BrandLogo.js";
@@ -11,6 +11,7 @@ export interface AppShellProps {
   syncStatus?: SyncStatus;
   pendingCount?: number;
   onAddClick?: () => void;
+  onAddLongPress?: () => void;
   headerRight?: ReactNode;
   children: ReactNode;
 }
@@ -21,9 +22,36 @@ export function AppShell({
   syncStatus = "saved",
   pendingCount = 0,
   onAddClick,
+  onAddLongPress,
   headerRight,
   children,
 }: AppShellProps) {
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressFiredRef = useRef<boolean>(false);
+
+  function startLongPress(): void {
+    if (!onAddLongPress) return;
+    longPressFiredRef.current = false;
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressFiredRef.current = true;
+      onAddLongPress();
+    }, 500);
+  }
+
+  function clearLongPress(): void {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }
+
+  function handleAddButtonClick(): void {
+    if (longPressFiredRef.current) {
+      longPressFiredRef.current = false;
+      return;
+    }
+    onAddClick?.();
+  }
   return (
     <div className="fgzm-shell">
       <aside className="fgzm-sidebar" aria-label="Navigasi utama">
@@ -31,7 +59,11 @@ export function AppShell({
         {onAddClick ? (
           <button
             type="button"
-            onClick={onAddClick}
+            onClick={handleAddButtonClick}
+            onPointerDown={startLongPress}
+            onPointerUp={clearLongPress}
+            onPointerLeave={clearLongPress}
+            onPointerCancel={clearLongPress}
             style={{
               minHeight: "var(--touch-min)",
               padding: "0 14px",
@@ -113,7 +145,11 @@ export function AppShell({
             type="button"
             className="fgzm-fab-btn"
             aria-label={ID_TEXT.nav.add}
-            onClick={onAddClick}
+            onClick={handleAddButtonClick}
+            onPointerDown={startLongPress}
+            onPointerUp={clearLongPress}
+            onPointerLeave={clearLongPress}
+            onPointerCancel={clearLongPress}
           >
             <Plus size={24} strokeWidth={2} aria-hidden="true" />
           </button>

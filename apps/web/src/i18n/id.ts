@@ -181,6 +181,20 @@ export const ID_TEXT = {
     expiringBanner: (count: number, earliestDate: string) =>
       `${String(count)} struk akan dihapus pada ${earliestDate}. Ekspor dulu kalau mau disimpan.`,
   },
+  ocr: {
+    scanButton: "Scan struk",
+    scanning: "Sedang membaca struk…",
+    consentTitle: "Izin baca struk otomatis",
+    consentBody:
+      "Biar struk bisa dibaca otomatis, fotonya dikirim ke layanan AI (Google Gemini, atau Cloudflare sebagai cadangan). Di paket gratis, Google bisa memakai data ini untuk meningkatkan layanannya. Kalau tidak setuju, struk tetap bisa dibaca langsung di HP kamu (lebih lambat dan kurang akurat).",
+    consentAccept: "Setuju",
+    consentLocalOnly: "Baca di HP saja",
+    fromOcrTooltip: "Dibaca dari struk",
+    fallbackNotice: "Dibaca mesin cadangan, cek lagi ya",
+    lowConfidenceHint: "Tingkat keyakinan nominal rendah. Periksa ulang sebelum menyimpan.",
+    scanEmptyFallback: "Struk belum terbaca jelas. Silakan cek atau isi manual.",
+    itemsCountNote: (count: number) => `${String(count)} item terbaca dari struk`,
+  },
   tx: {
     sheetAddTitle: "Catat transaksi",
     sheetEditTitle: "Ubah transaksi",

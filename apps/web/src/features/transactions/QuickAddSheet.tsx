@@ -3,8 +3,10 @@ import {
   RECEIPT_MAX_PER_USER,
   parseDateTimeLocalWib,
   toDateTimeLocalWib,
+  type OcrItem,
+  type OcrResult,
 } from "@fgzm/shared";
-import { Paperclip, Trash2, X } from "lucide-react";
+import { Paperclip, ScanLine, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent, type SyntheticEvent } from "react";
 import { Link } from "react-router";
 import {
@@ -17,7 +19,7 @@ import {
   StatusNotice,
 } from "../../components/ui/index.js";
 import { ID_TEXT } from "../../i18n/id.js";
-import { ApiError } from "../../lib/api.js";
+import { ApiError, apiFetch } from "../../lib/api.js";
 import type {
   LocalCategoryRow,
   LocalReceiptIndexRow,
@@ -35,8 +37,10 @@ import {
   uploadReceiptWithProgress,
 } from "../receipts/api.js";
 import { compressReceiptFile } from "../receipts/compress.js";
+import { OcrConsentDialog } from "../receipts/OcrConsentDialog.js";
 import { ReceiptThumbnail } from "../receipts/ReceiptThumbnail.js";
 import { ReceiptViewer } from "../receipts/ReceiptViewer.js";
+import { runLocalTesseractOcr } from "../receipts/tesseractOcr.js";
 
 export interface QuickAddSheetProps {
   open: boolean;
@@ -44,6 +48,9 @@ export interface QuickAddSheetProps {
   wallets: LocalWalletRow[];
   categories: LocalCategoryRow[];
   receipts: LocalReceiptIndexRow[];
+  ocrConsent: "unset" | "granted" | "local-only";
+  autoScanTrigger?: boolean;
+  onRefreshMe: () => Promise<unknown>;
   getToken: () => Promise<string>;
   editingTx?: LocalTransactionRow | null;
   onClose: () => void;
@@ -61,6 +68,25 @@ interface PendingOfflineAttachment {
   previewUrl: string;
 }
 
+function OcrFieldBadge({ visible }: { visible: boolean }) {
+  if (!visible) return null;
+  return (
+    <span
+      title={ID_TEXT.ocr.fromOcrTooltip}
+      aria-label={ID_TEXT.ocr.fromOcrTooltip}
+      style={{
+        display: "inline-block",
+        width: "7px",
+        height: "7px",
+        borderRadius: "50%",
+        backgroundColor: "var(--brand)",
+        marginLeft: "6px",
+        verticalAlign: "middle",
+      }}
+    />
+  );
+}
+
 function parseReceiptIds(raw: string | undefined): string[] {
   if (!raw) return [];
   try {
@@ -71,11 +97,24 @@ function parseReceiptIds(raw: string | undefined): string[] {
   }
 }
 
+function parseExistingItems(raw: string | undefined): OcrItem[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as OcrItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 function QuickAddSheetBody({
   userId,
   wallets,
   categories,
   receipts,
+  ocrConsent,
+  autoScanTrigger,
+  onRefreshMe,
   getToken,
   editingTx,
   onClose,
@@ -112,20 +151,37 @@ function QuickAddSheetBody({
   );
   const [note, setNote] = useState<string>(editingTx?.note ?? "");
   const [merchant, setMerchant] = useState<string>(editingTx?.merchant ?? "");
+  const [items, setItems] = useState<OcrItem[]>(() => parseExistingItems(editingTx?.items));
   const [attachedReceiptIds, setAttachedReceiptIds] = useState<string[]>(() =>
     parseReceiptIds(editingTx?.receiptIds),
   );
   const [offlinePending, setOfflinePending] = useState<PendingOfflineAttachment[]>([]);
   const [isReceiptMode, setIsReceiptMode] = useState<boolean>(true);
-  const [uploadStage, setUploadStage] = useState<"idle" | "compressing" | "uploading">("idle");
+  const [uploadStage, setUploadStage] = useState<"idle" | "compressing" | "uploading" | "scanning">(
+    "idle",
+  );
   const [uploadPct, setUploadPct] = useState<number>(0);
   const [quotaError, setQuotaError] = useState<boolean>(false);
   const [viewerReceipt, setViewerReceipt] = useState<LocalReceiptIndexRow | null>(null);
+  const [consentOpen, setConsentOpen] = useState<boolean>(() =>
+    Boolean(autoScanTrigger && ocrConsent === "unset"),
+  );
+  const [localConsentOverride, setLocalConsentOverride] = useState<
+    "unset" | "granted" | "local-only"
+  >(ocrConsent);
+  const [ocrDraft, setOcrDraft] = useState<OcrResult | null>(null);
+  const [ocrFields, setOcrFields] = useState<{
+    amount: boolean;
+    category: boolean;
+    date: boolean;
+    merchant: boolean;
+  }>({ amount: false, category: false, date: false, merchant: false });
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
 
   const uploadAbortRef = useRef<AbortController | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const attachFileRef = useRef<HTMLInputElement | null>(null);
+  const ocrFileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     return () => {
@@ -145,6 +201,7 @@ function QuickAddSheetBody({
     : (visibleCategories[0]?.id ?? "");
 
   const totalAttachedCount = attachedReceiptIds.length + offlinePending.length;
+  const effectiveConsent = localConsentOverride !== "unset" ? localConsentOverride : ocrConsent;
 
   function handleTypeChange(nextType: TxType): void {
     setTxType(nextType);
@@ -174,11 +231,50 @@ function QuickAddSheetBody({
     }
   }
 
-  async function handleFileSelected(e: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
+  function applyOcrDraft(result: OcrResult): void {
+    setOcrDraft(result);
+    const nextFlags = { amount: false, category: false, date: false, merchant: false };
 
+    if (result.total !== null && result.total > 0) {
+      setTxType("expense");
+      setAmount(result.total);
+      nextFlags.amount = true;
+    }
+    if (result.merchant) {
+      setMerchant(result.merchant);
+      nextFlags.merchant = true;
+    }
+    if (result.date) {
+      const timeStr = (result.time ?? dateTimeLocal.slice(11, 16)) || "12:00";
+      setDateTimeLocal(`${result.date}T${timeStr}`);
+      nextFlags.date = true;
+    }
+    if (result.suggestedCategory) {
+      const targetName = result.suggestedCategory.trim().toLowerCase();
+      const matchedCat = categories.find(
+        (c) => c.kind === "expense" && c.name.toLowerCase() === targetName,
+      );
+      if (matchedCat) {
+        setCategoryId(matchedCat.id);
+        nextFlags.category = true;
+      }
+    }
+    if (result.items.length > 0) {
+      setItems(result.items);
+    }
+
+    setOcrFields(nextFlags);
+  }
+
+  function handleScanButtonClick(): void {
+    if (effectiveConsent === "unset") {
+      setConsentOpen(true);
+      return;
+    }
+    ocrFileRef.current?.click();
+  }
+
+  async function processFileSelection(file: Blob, runOcr: boolean): Promise<void> {
     setError(null);
     setQuotaError(false);
 
@@ -191,9 +287,11 @@ function QuickAddSheetBody({
     setUploadPct(0);
 
     try {
-      const compressed = await compressReceiptFile(file, isReceiptMode ? "receipt" : "photo");
+      const mode = runOcr || isReceiptMode ? "receipt" : "photo";
+      const compressed = await compressReceiptFile(file, mode);
 
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
+      const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
+      if (isOffline) {
         const previewUrl = URL.createObjectURL(compressed.thumbBlob);
         setOfflinePending((prev) => [
           ...prev,
@@ -206,6 +304,11 @@ function QuickAddSheetBody({
             previewUrl,
           },
         ]);
+        if (runOcr) {
+          setUploadStage("scanning");
+          const localRes = await runLocalTesseractOcr(compressed.imageBlob);
+          applyOcrDraft(localRes);
+        }
         setUploadStage("idle");
         return;
       }
@@ -225,6 +328,26 @@ function QuickAddSheetBody({
 
       await saveUploadedReceiptToLocalIndex(userId, uploaded);
       setAttachedReceiptIds((prev) => [...prev, uploaded.id]);
+
+      if (runOcr) {
+        setUploadStage("scanning");
+        let ocrResult: OcrResult | null = null;
+        if (effectiveConsent === "granted") {
+          const ocrResp = await apiFetch<{
+            provider: "gemini" | "workers-ai" | "none";
+            result: OcrResult | null;
+          }>("/api/ocr", getToken, {
+            method: "POST",
+            body: JSON.stringify({ receiptId: uploaded.id }),
+          }).catch(() => ({ provider: "none" as const, result: null }));
+          ocrResult = ocrResp.result;
+        }
+
+        if (!ocrResult) {
+          ocrResult = await runLocalTesseractOcr(compressed.imageBlob);
+        }
+        applyOcrDraft(ocrResult);
+      }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         setError(null);
@@ -232,13 +355,23 @@ function QuickAddSheetBody({
         setQuotaError(true);
         setError(err.message);
       } else {
-        setError(err instanceof Error ? err.message : "Gagal melampirkan foto struk.");
+        setError(err instanceof Error ? err.message : "Gagal memproses foto struk.");
       }
     } finally {
       uploadAbortRef.current = null;
       setUploadStage("idle");
       setUploadPct(0);
     }
+  }
+
+  async function handleFileInputChange(
+    e: ChangeEvent<HTMLInputElement>,
+    runOcr: boolean,
+  ): Promise<void> {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    await processFileSelection(file, runOcr);
   }
 
   async function handleSubmit(e: SyntheticEvent<HTMLFormElement>): Promise<void> {
@@ -277,10 +410,10 @@ function QuickAddSheetBody({
         goalId: editingTx?.goalId ?? null,
         note: note.trim(),
         merchant: trimmedMerchant.length > 0 ? trimmedMerchant : null,
-        items: [],
+        items,
         occurredAt,
         receiptIds: attachedReceiptIds,
-        source: "manual",
+        source: ocrDraft ? "ocr" : "manual",
         recurringId: editingTx?.recurringId ?? null,
       });
 
@@ -326,6 +459,7 @@ function QuickAddSheetBody({
   ];
 
   const receiptMap = new Map(receipts.map((r) => [r.id, r]));
+  const lowConfidenceAmount = ocrDraft !== null && ocrFields.amount && ocrDraft.confidence < 0.6;
 
   return (
     <>
@@ -395,6 +529,16 @@ function QuickAddSheetBody({
           />
         ) : null}
 
+        {ocrDraft && ocrDraft.provider !== "gemini" ? (
+          <StatusNotice tone="neutral" message={ID_TEXT.ocr.fallbackNotice} />
+        ) : null}
+        {ocrDraft && ocrDraft.total === null ? (
+          <StatusNotice tone="warn" message={ID_TEXT.ocr.scanEmptyFallback} />
+        ) : null}
+        {lowConfidenceAmount ? (
+          <StatusNotice tone="warn" message={ID_TEXT.ocr.lowConfidenceHint} />
+        ) : null}
+
         <div
           style={{
             padding: "12px 14px",
@@ -409,6 +553,7 @@ function QuickAddSheetBody({
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span style={{ fontSize: "var(--text-xs)", color: "var(--text-2)", fontWeight: 500 }}>
               {ID_TEXT.tx.amountLabel}
+              <OcrFieldBadge visible={ocrFields.amount} />
             </span>
             <MoneyText amount={amount} kind={txType} size="hero" />
           </div>
@@ -428,6 +573,9 @@ function QuickAddSheetBody({
               padding: "8px 10px",
               borderRadius: "var(--radius-sm)",
               border: "1px solid var(--border)",
+              borderBottom: lowConfidenceAmount
+                ? "2px solid var(--warn)"
+                : "1px solid var(--border)",
               backgroundColor: "var(--surface)",
               color: "var(--text)",
               fontSize: "var(--text-base)",
@@ -438,10 +586,188 @@ function QuickAddSheetBody({
 
         <NumericKeypad value={amount} onChange={setAmount} />
 
+        {/* Quick Actions: Scan struk & Lampirkan foto */}
+        <div
+          style={{
+            padding: "12px",
+            borderRadius: "var(--radius)",
+            border: "1px solid var(--border)",
+            backgroundColor: "var(--surface-2)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "10px",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "8px",
+            }}
+          >
+            <span style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>
+              {ID_TEXT.receipts.sectionTitle}
+            </span>
+            <span
+              className="tabular-nums"
+              style={{ fontSize: "var(--text-xs)", color: "var(--text-2)" }}
+            >
+              {ID_TEXT.receipts.quotaBadge(receipts.length, RECEIPT_MAX_PER_USER)}
+            </span>
+          </div>
+
+          <input
+            ref={ocrFileRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            aria-label={ID_TEXT.ocr.scanButton}
+            onChange={(e) => {
+              void handleFileInputChange(e, true);
+            }}
+            style={{ display: "none" }}
+          />
+          <input
+            ref={attachFileRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            aria-label={ID_TEXT.receipts.attachLabel}
+            onChange={(e) => {
+              void handleFileInputChange(e, false);
+            }}
+            style={{ display: "none" }}
+          />
+
+          {uploadStage !== "idle" ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              <MeterBar
+                label={
+                  uploadStage === "compressing"
+                    ? ID_TEXT.receipts.compressing
+                    : uploadStage === "scanning"
+                      ? ID_TEXT.ocr.scanning
+                      : ID_TEXT.receipts.uploading(uploadPct)
+                }
+                value={
+                  uploadStage === "compressing" ? 25 : uploadStage === "scanning" ? 85 : uploadPct
+                }
+                max={100}
+              />
+              {uploadStage === "uploading" ? (
+                <Button
+                  variant="secondary"
+                  icon={<X size={16} strokeWidth={1.75} aria-hidden="true" />}
+                  onClick={() => {
+                    uploadAbortRef.current?.abort();
+                  }}
+                >
+                  {ID_TEXT.receipts.cancelUpload}
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                gap: "8px",
+              }}
+            >
+              <Button
+                variant="secondary"
+                disabled={totalAttachedCount >= 3 || submitting}
+                icon={<ScanLine size={16} strokeWidth={1.75} aria-hidden="true" />}
+                onClick={handleScanButtonClick}
+              >
+                {ID_TEXT.ocr.scanButton}
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={totalAttachedCount >= 3 || submitting}
+                icon={<Paperclip size={16} strokeWidth={1.75} aria-hidden="true" />}
+                onClick={() => {
+                  attachFileRef.current?.click();
+                }}
+              >
+                {ID_TEXT.receipts.attachLabel}
+              </Button>
+            </div>
+          )}
+
+          <label
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "8px",
+              fontSize: "var(--text-xs)",
+              color: "var(--text-2)",
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={isReceiptMode}
+              onChange={(e) => {
+                setIsReceiptMode(e.target.checked);
+              }}
+              style={{ width: "16px", height: "16px" }}
+            />
+            <span>{ID_TEXT.receipts.modeReceiptLabel}</span>
+          </label>
+
+          {offlinePending.length > 0 ? (
+            <StatusNotice tone="warn" message={ID_TEXT.receipts.offlineQueuedNotice} />
+          ) : null}
+
+          {attachedReceiptIds.length > 0 || offlinePending.length > 0 ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              {attachedReceiptIds.map((rid) => {
+                const indexRow = receiptMap.get(rid);
+                return (
+                  <ReceiptThumbnail
+                    key={rid}
+                    receiptId={rid}
+                    getToken={getToken}
+                    onClick={() => {
+                      setViewerReceipt(
+                        indexRow ?? {
+                          id: rid,
+                          userId,
+                          txId: editingTx?.id ?? null,
+                          width: null,
+                          height: null,
+                          bytes: 0,
+                          ocr: null,
+                          createdAt: Date.now(),
+                          expiresAt: Date.now(),
+                          updatedSeq: 0,
+                          deleted: 0,
+                        },
+                      );
+                    }}
+                  />
+                );
+              })}
+
+              {offlinePending.map((pending) => (
+                <ReceiptThumbnail
+                  key={pending.tempId}
+                  receiptId={pending.tempId}
+                  getToken={getToken}
+                  localPreviewUrl={pending.previewUrl}
+                />
+              ))}
+            </div>
+          ) : null}
+        </div>
+
         {txType !== "transfer" ? (
           <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
             <span style={{ fontSize: "var(--text-sm)", fontWeight: 500, color: "var(--text)" }}>
               {ID_TEXT.tx.categoryLabel}
+              <OcrFieldBadge visible={ocrFields.category} />
             </span>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
               {visibleCategories.map((cat) => {
@@ -555,14 +881,19 @@ function QuickAddSheetBody({
           ) : null}
         </div>
 
-        <Input
-          label={ID_TEXT.tx.dateTimeLabel}
-          type="datetime-local"
-          value={dateTimeLocal}
-          onChange={(e) => {
-            setDateTimeLocal(e.target.value);
-          }}
-        />
+        <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+          <span style={{ fontSize: "var(--text-xs)", color: "var(--text-2)" }}>
+            <OcrFieldBadge visible={ocrFields.date} />
+          </span>
+          <Input
+            label={ID_TEXT.tx.dateTimeLabel}
+            type="datetime-local"
+            value={dateTimeLocal}
+            onChange={(e) => {
+              setDateTimeLocal(e.target.value);
+            }}
+          />
+        </div>
 
         <Input
           label={ID_TEXT.tx.noteLabel}
@@ -574,162 +905,24 @@ function QuickAddSheetBody({
           }}
         />
 
-        <Input
-          label={ID_TEXT.tx.merchantLabel}
-          placeholder={ID_TEXT.tx.merchantPlaceholder}
-          value={merchant}
-          maxLength={80}
-          onChange={(e) => {
-            setMerchant(e.target.value);
-          }}
-        />
-
-        {/* Receipts Attachment Section (PRD §3.3, F3) */}
-        <div
-          style={{
-            padding: "12px",
-            borderRadius: "var(--radius)",
-            border: "1px solid var(--border)",
-            backgroundColor: "var(--surface-2)",
-            display: "flex",
-            flexDirection: "column",
-            gap: "10px",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "8px",
-            }}
-          >
-            <span style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>
-              {ID_TEXT.receipts.sectionTitle}
-            </span>
-            <span
-              className="tabular-nums"
-              style={{ fontSize: "var(--text-xs)", color: "var(--text-2)" }}
-            >
-              {ID_TEXT.receipts.quotaBadge(receipts.length, RECEIPT_MAX_PER_USER)}
-            </span>
-          </div>
-
-          <label
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "8px",
-              fontSize: "var(--text-xs)",
-              color: "var(--text-2)",
-              cursor: "pointer",
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={isReceiptMode}
-              onChange={(e) => {
-                setIsReceiptMode(e.target.checked);
-              }}
-              style={{ width: "16px", height: "16px" }}
-            />
-            <span>{ID_TEXT.receipts.modeReceiptLabel}</span>
-          </label>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            aria-label={ID_TEXT.receipts.attachLabel}
+        <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+          <Input
+            label={
+              ocrFields.merchant
+                ? `${ID_TEXT.tx.merchantLabel} (${ID_TEXT.ocr.fromOcrTooltip})`
+                : ID_TEXT.tx.merchantLabel
+            }
+            placeholder={ID_TEXT.tx.merchantPlaceholder}
+            value={merchant}
+            maxLength={80}
             onChange={(e) => {
-              void handleFileSelected(e);
+              setMerchant(e.target.value);
             }}
-            style={{ display: "none" }}
           />
-
-          {uploadStage !== "idle" ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-              <MeterBar
-                label={
-                  uploadStage === "compressing"
-                    ? ID_TEXT.receipts.compressing
-                    : ID_TEXT.receipts.uploading(uploadPct)
-                }
-                value={uploadStage === "compressing" ? 30 : uploadPct}
-                max={100}
-              />
-              {uploadStage === "uploading" ? (
-                <Button
-                  variant="secondary"
-                  icon={<X size={16} strokeWidth={1.75} aria-hidden="true" />}
-                  onClick={() => {
-                    uploadAbortRef.current?.abort();
-                  }}
-                >
-                  {ID_TEXT.receipts.cancelUpload}
-                </Button>
-              ) : null}
-            </div>
-          ) : (
-            <Button
-              variant="secondary"
-              disabled={totalAttachedCount >= 3 || submitting}
-              icon={<Paperclip size={16} strokeWidth={1.75} aria-hidden="true" />}
-              onClick={() => {
-                fileInputRef.current?.click();
-              }}
-            >
-              {ID_TEXT.receipts.attachLabel}
-            </Button>
-          )}
-
-          {offlinePending.length > 0 ? (
-            <StatusNotice tone="warn" message={ID_TEXT.receipts.offlineQueuedNotice} />
-          ) : null}
-
-          {attachedReceiptIds.length > 0 || offlinePending.length > 0 ? (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-              {attachedReceiptIds.map((rid) => {
-                const indexRow = receiptMap.get(rid);
-                return (
-                  <div key={rid} style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                    <ReceiptThumbnail
-                      receiptId={rid}
-                      getToken={getToken}
-                      onClick={() => {
-                        if (indexRow) {
-                          setViewerReceipt(indexRow);
-                        } else {
-                          setViewerReceipt({
-                            id: rid,
-                            userId,
-                            txId: editingTx?.id ?? null,
-                            width: null,
-                            height: null,
-                            bytes: 0,
-                            ocr: null,
-                            createdAt: Date.now(),
-                            expiresAt: Date.now(),
-                            updatedSeq: 0,
-                            deleted: 0,
-                          });
-                        }
-                      }}
-                    />
-                  </div>
-                );
-              })}
-
-              {offlinePending.map((pending) => (
-                <ReceiptThumbnail
-                  key={pending.tempId}
-                  receiptId={pending.tempId}
-                  getToken={getToken}
-                  localPreviewUrl={pending.previewUrl}
-                />
-              ))}
-            </div>
+          {items.length > 0 ? (
+            <span style={{ fontSize: "var(--text-xs)", color: "var(--text-2)" }}>
+              {ID_TEXT.ocr.itemsCountNote(items.length)}
+            </span>
           ) : null}
         </div>
 
@@ -760,6 +953,20 @@ function QuickAddSheetBody({
         </div>
       </form>
 
+      <OcrConsentDialog
+        open={consentOpen}
+        getToken={getToken}
+        onResolved={(choice) => {
+          setLocalConsentOverride(choice);
+          setConsentOpen(false);
+          void onRefreshMe();
+          ocrFileRef.current?.click();
+        }}
+        onClose={() => {
+          setConsentOpen(false);
+        }}
+      />
+
       <ReceiptViewer
         open={viewerReceipt !== null}
         userId={userId}
@@ -787,11 +994,14 @@ export function QuickAddSheet(props: QuickAddSheetProps) {
     >
       {open ? (
         <QuickAddSheetBody
-          key={editingTx?.id ?? "new"}
+          key={`${editingTx?.id ?? "new"}:${String(Boolean(props.autoScanTrigger))}`}
           userId={props.userId}
           wallets={props.wallets}
           categories={props.categories}
           receipts={props.receipts}
+          ocrConsent={props.ocrConsent}
+          autoScanTrigger={props.autoScanTrigger ?? false}
+          onRefreshMe={props.onRefreshMe}
           getToken={props.getToken}
           editingTx={editingTx ?? null}
           onClose={onClose}

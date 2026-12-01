@@ -74,6 +74,7 @@ export const useSyncStore = create<SyncStoreState>((set) => ({
 
 const fetchedOlderMonths = new Set<string>();
 let activeSyncPromise: Promise<void> | null = null;
+let resyncRequested = false;
 
 function isOnline(): boolean {
   return typeof navigator === "undefined" ? true : navigator.onLine;
@@ -121,17 +122,38 @@ function safeParsePayload(raw: string): Record<string, unknown> {
   }
 }
 
+function consumeResyncRequest(): boolean {
+  const requested = resyncRequested;
+  resyncRequested = false;
+  return requested;
+}
+
 export async function syncNow(
   userId: string,
   getToken: () => Promise<string>,
   options?: { forceFullPull?: boolean },
 ): Promise<void> {
   if (activeSyncPromise) {
+    resyncRequested = true;
     return activeSyncPromise;
   }
 
-  activeSyncPromise = runSyncNow(userId, getToken, options).finally(() => {
+  activeSyncPromise = (async () => {
+    let nextOptions = options;
+    for (let pass = 0; pass < 5; pass += 1) {
+      resyncRequested = false;
+      await runSyncNow(userId, getToken, nextOptions);
+      nextOptions = undefined;
+      const requestedAgain = consumeResyncRequest();
+      const outboxLeft = await localDb.outbox.count();
+      const hasError = Boolean(useSyncStore.getState().lastError);
+      if (!isOnline() || (!requestedAgain && (outboxLeft === 0 || hasError))) {
+        break;
+      }
+    }
+  })().finally(() => {
     activeSyncPromise = null;
+    resyncRequested = false;
   });
   return activeSyncPromise;
 }
