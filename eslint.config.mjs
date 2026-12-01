@@ -49,6 +49,7 @@ export default tseslint.config(
       "**/*.mjs",
       "**/vitest.config.ts",
       "**/vite.config.ts",
+      "**/playwright.config.ts",
       "**/drizzle.*.config.ts",
     ],
     ...tseslint.configs.disableTypeChecked,

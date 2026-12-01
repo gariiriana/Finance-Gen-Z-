@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { App } from "../src/App.js";
+import { AppRoutes } from "../src/App.js";
 import { ID_TEXT } from "../src/i18n/id.js";
 
 describe("App foundation", () => {
@@ -16,7 +17,11 @@ describe("App foundation", () => {
       }),
     );
 
-    render(<App />);
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
 
     expect(screen.getByRole("heading", { name: ID_TEXT.appName })).toBeInTheDocument();
     await waitFor(() => {
