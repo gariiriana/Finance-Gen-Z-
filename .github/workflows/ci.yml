@@ -32,7 +32,10 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck
+      - run: cp apps/web/.env.example apps/web/.env
       - run: pnpm build
       - run: pnpm test
+      - run: npm install -g firebase-tools@15.36.0
+      - run: pnpm d1:migrate:local
       - run: pnpm --filter web exec playwright install --with-deps chromium
       - run: pnpm --filter web test:e2e
