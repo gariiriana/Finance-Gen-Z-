@@ -52,3 +52,10 @@ export const rateLimitHandle: MiddlewareHandler<AppContext> = async (c, next) =>
   if (limited) return limited;
   await next();
 };
+
+export const rateLimitUpload: MiddlewareHandler<AppContext> = async (c, next) => {
+  const uid = c.get("uid") ?? getClientIp(c);
+  const limited = await checkLimit(c, c.env.RL_UPLOAD, `up:${uid}`);
+  if (limited) return limited;
+  await next();
+};

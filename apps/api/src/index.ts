@@ -11,8 +11,11 @@ import {
 } from "./middleware/security.js";
 import { handleRoutes } from "./routes/handles.js";
 import { meRoutes } from "./routes/me.js";
+import { receiptRoutes } from "./routes/receipts.js";
 import { syncRoutes } from "./routes/sync.js";
 import { transactionRoutes } from "./routes/transactions.js";
+import { runDailyMediaCleanup } from "./services/cron.js";
+import type { ApiEnv } from "./env.js";
 
 export function createApp(options?: { jwksOverride?: JSONWebKeySet }) {
   const app = new Hono<AppContext>();
@@ -38,11 +41,14 @@ export function createApp(options?: { jwksOverride?: JSONWebKeySet }) {
   app.use("/api/sync/*", authMiddleware, rateLimitByUser);
   app.use("/api/transactions", authMiddleware, rateLimitByUser);
   app.use("/api/transactions/*", authMiddleware, rateLimitByUser);
+  app.use("/api/receipts", authMiddleware, rateLimitByUser);
+  app.use("/api/receipts/*", authMiddleware, rateLimitByUser);
 
   app.route("/api/me", meRoutes);
   app.route("/api/handles", handleRoutes);
   app.route("/api/sync", syncRoutes);
   app.route("/api/transactions", transactionRoutes);
+  app.route("/api/receipts", receiptRoutes);
 
   app.all("/__/auth/*", async (c) => {
     const incomingUrl = new URL(c.req.url);
@@ -85,7 +91,20 @@ export const app = createApp();
 
 export default {
   fetch: app.fetch,
-  scheduled(controller: ScheduledController) {
+  async scheduled(controller: ScheduledController, env: ApiEnv) {
+    if (controller.cron === "30 18 * * *") {
+      const cleanup = await runDailyMediaCleanup(env);
+      console.log(
+        JSON.stringify({
+          level: "info",
+          event: "daily_media_cleanup",
+          ...cleanup,
+          scheduledTime: controller.scheduledTime,
+        }),
+      );
+      return;
+    }
+
     console.log(
       JSON.stringify({
         level: "info",

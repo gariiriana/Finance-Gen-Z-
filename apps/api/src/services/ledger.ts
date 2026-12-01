@@ -583,6 +583,15 @@ export async function applySyncMutations(
         )
         .bind(uid, mut.mutationId, now),
     );
+    for (const rid of payload.receiptIds) {
+      statements.push(
+        binding
+          .prepare(
+            "UPDATE receipts_index SET tx_id = ?, updated_seq = ? WHERE id = ? AND user_id = ? AND tx_id IS NULL",
+          )
+          .bind(payload.id, seq, rid, uid),
+      );
+    }
     applied.push(mut.mutationId);
     alreadyAppliedSet.add(mut.mutationId);
   }
