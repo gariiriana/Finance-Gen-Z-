@@ -9,6 +9,7 @@ export interface AppShellProps {
   title?: string;
   theme?: "light" | "dark";
   syncStatus?: SyncStatus;
+  pendingCount?: number;
   onAddClick?: () => void;
   headerRight?: ReactNode;
   children: ReactNode;
@@ -18,6 +19,7 @@ export function AppShell({
   title,
   theme = "light",
   syncStatus = "saved",
+  pendingCount = 0,
   onAddClick,
   headerRight,
   children,
@@ -26,6 +28,30 @@ export function AppShell({
     <div className="fgzm-shell">
       <aside className="fgzm-sidebar" aria-label="Navigasi utama">
         <BrandLogo variant="full" size="header" theme={theme} />
+        {onAddClick ? (
+          <button
+            type="button"
+            onClick={onAddClick}
+            style={{
+              minHeight: "var(--touch-min)",
+              padding: "0 14px",
+              borderRadius: "var(--radius)",
+              border: 0,
+              backgroundColor: "var(--brand)",
+              color: "var(--on-brand)",
+              fontWeight: 600,
+              fontSize: "var(--text-sm)",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "8px",
+              cursor: "pointer",
+            }}
+          >
+            <Plus size={18} strokeWidth={2} aria-hidden="true" />
+            <span>{ID_TEXT.nav.add}</span>
+          </button>
+        ) : null}
         <nav className="fgzm-sidebar-nav">
           <NavLink to="/" end className="fgzm-sidebar-link">
             <Home size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -64,7 +90,7 @@ export function AppShell({
               >
                 {title ?? ID_TEXT.appName}
               </h1>
-              <SyncIndicator status={syncStatus} />
+              <SyncIndicator status={syncStatus} pendingCount={pendingCount} />
             </div>
           </div>
           {headerRight ? <div>{headerRight}</div> : null}

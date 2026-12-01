@@ -25,7 +25,8 @@ import {
 } from "react";
 import { apiFetch } from "../../lib/api.js";
 import { auth } from "../../lib/firebase.js";
-import { clearLocalDatabase } from "../../sync/db.js";
+import { clearLocalDatabase, setLocalDbLocked } from "../../sync/db.js";
+import { useSyncStore } from "../../sync/engine.js";
 
 export interface AuthContextValue {
   firebaseUser: User | null;
@@ -64,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
 
   const runBootstrap = useCallback(async (user: User): Promise<MeResponse | null> => {
+    setLocalDbLocked(false);
     setBootstrapError(null);
     const getToken = () => user.getIdToken();
     const res = await apiFetch<{ user: MeResponse }>("/api/me/bootstrap", getToken, {
@@ -191,6 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [signInWithProvider]);
 
   const signOut = useCallback(async (): Promise<void> => {
+    useSyncStore.getState().reset();
     await clearLocalDatabase();
     await firebaseSignOut(auth);
     setMe(null);

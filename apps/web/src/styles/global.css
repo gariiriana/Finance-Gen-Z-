@@ -53,7 +53,7 @@ textarea {
   width: 100%;
   max-width: 960px;
   margin: 0 auto;
-  padding: var(--space-4) var(--space-4) 96px;
+  padding: var(--space-4) var(--space-4) 104px;
 }
 
 .fgzm-header {

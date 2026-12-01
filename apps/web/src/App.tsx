@@ -1,7 +1,7 @@
-import { LogOut } from "lucide-react";
-import type { ReactNode } from "react";
-import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from "react-router";
-import { AppShell, Button, EmptyState, Skeleton, StatusNotice } from "./components/ui/index.js";
+import { Wallet } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { BrowserRouter, Link, Navigate, Route, Routes, useSearchParams } from "react-router";
+import { AppShell, EmptyState, Skeleton, StatusNotice, Toast } from "./components/ui/index.js";
 import { AuthActionPage } from "./features/auth/AuthActionPage.js";
 import { AuthLayout } from "./features/auth/AuthLayout.js";
 import { AuthProvider, useAuth } from "./features/auth/AuthProvider.js";
@@ -9,8 +9,56 @@ import { ForgotPasswordPage } from "./features/auth/ForgotPasswordPage.js";
 import { LoginPage } from "./features/auth/LoginPage.js";
 import { RegisterPage } from "./features/auth/RegisterPage.js";
 import { DevUiPage } from "./features/dev/DevUiPage.js";
+import { HomePage } from "./features/home/HomePage.js";
 import { OnboardingPage } from "./features/onboarding/OnboardingPage.js";
+import { QuickAddSheet } from "./features/transactions/QuickAddSheet.js";
+import { RecordsPage } from "./features/transactions/RecordsPage.js";
+import { WalletsPage } from "./features/wallets/WalletsPage.js";
 import { ID_TEXT } from "./i18n/id.js";
+import type { LocalTransactionRow } from "./sync/db.js";
+import { useSyncStore } from "./sync/engine.js";
+import { useLocalCategories, useLocalWallets } from "./sync/useSyncData.js";
+import { useSyncLifecycle } from "./sync/useSyncLifecycle.js";
+import { restoreTransactionLocal } from "./sync/writer.js";
+import { Button } from "./components/ui/index.js";
+
+function useResolvedTheme(setting: "light" | "dark" | "system" | undefined): "light" | "dark" {
+  const [searchParams] = useSearchParams();
+  const queryTheme = searchParams.get("theme");
+  const [systemDark, setSystemDark] = useState<boolean>(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const listener = (event: MediaQueryListEvent) => {
+      setSystemDark(event.matches);
+    };
+    mq.addEventListener("change", listener);
+    return () => {
+      mq.removeEventListener("change", listener);
+    };
+  }, []);
+
+  const resolved: "light" | "dark" =
+    queryTheme === "dark" || queryTheme === "light"
+      ? queryTheme
+      : setting === "dark"
+        ? "dark"
+        : setting === "light"
+          ? "light"
+          : systemDark
+            ? "dark"
+            : "light";
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", resolved);
+  }, [resolved]);
+
+  return resolved;
+}
 
 function LoadingGate() {
   return (
@@ -100,60 +148,185 @@ function RedirectIfAuthenticated({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function HomePlaceholder() {
-  const { me, signOut } = useAuth();
-  const navigate = useNavigate();
+function MorePlaceholder({ theme, onOpenAdd }: { theme: "light" | "dark"; onOpenAdd: () => void }) {
+  const status = useSyncStore((s) => s.status);
+  const pendingCount = useSyncStore((s) => s.pendingCount);
 
   return (
     <AppShell
-      title={me ? ID_TEXT.home.greeting(me.displayName) : ID_TEXT.appName}
-      headerRight={
-        <Button
-          variant="secondary"
-          icon={<LogOut size={16} strokeWidth={1.75} aria-hidden="true" />}
-          onClick={() => {
-            void signOut().then(() => navigate("/masuk", { replace: true }));
+      title={ID_TEXT.nav.more}
+      theme={theme}
+      syncStatus={status}
+      pendingCount={pendingCount}
+      onAddClick={onOpenAdd}
+    >
+      <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+        <Link
+          to="/dompet"
+          style={{
+            minHeight: "var(--touch-min)",
+            padding: "12px 14px",
+            borderRadius: "var(--radius)",
+            border: "1px solid var(--border)",
+            backgroundColor: "var(--surface)",
+            color: "var(--text)",
+            textDecoration: "none",
+            fontWeight: 600,
+            display: "flex",
+            alignItems: "center",
+            gap: "10px",
           }}
         >
-          {ID_TEXT.common.logout}
-        </Button>
-      }
-    >
-      <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-        <p style={{ margin: 0, color: "var(--text-2)" }}>
-          {ID_TEXT.home.onboardingReadyNote} {me?.handle ? `@${me.handle} · ` : ""}
-          {me ? ID_TEXT.home.shardInfo(me.shard) : ""}
-        </p>
+          <Wallet size={18} strokeWidth={1.75} aria-hidden="true" />
+          <span>{ID_TEXT.wallets.pageTitle}</span>
+        </Link>
 
-        <StatusNotice
-          tone={me?.emailVerified ? "neutral" : "warn"}
-          message={
-            me?.emailVerified ? ID_TEXT.home.emailVerifiedBadge : ID_TEXT.home.emailUnverifiedBadge
-          }
-        />
-
-        <div>
-          <Link to="/dev/ui" style={{ color: "var(--brand)", fontWeight: 600 }}>
-            {ID_TEXT.devUi.openDesignPreviewLink}
-          </Link>
-        </div>
+        <Link
+          to="/dev/ui"
+          style={{
+            minHeight: "var(--touch-min)",
+            padding: "12px 14px",
+            borderRadius: "var(--radius)",
+            border: "1px solid var(--border)",
+            backgroundColor: "var(--surface)",
+            color: "var(--brand)",
+            textDecoration: "none",
+            fontWeight: 600,
+            display: "flex",
+            alignItems: "center",
+          }}
+        >
+          {ID_TEXT.devUi.openDesignPreviewLink}
+        </Link>
       </div>
     </AppShell>
   );
 }
 
-function ComingSoonSection({ title }: { title: string }) {
-  const navigate = useNavigate();
+function BudgetPlaceholder({
+  theme,
+  onOpenAdd,
+}: {
+  theme: "light" | "dark";
+  onOpenAdd: () => void;
+}) {
+  const status = useSyncStore((s) => s.status);
+  const pendingCount = useSyncStore((s) => s.pendingCount);
+
   return (
-    <AppShell title={title}>
+    <AppShell
+      title={ID_TEXT.nav.budget}
+      theme={theme}
+      syncStatus={status}
+      pendingCount={pendingCount}
+      onAddClick={onOpenAdd}
+    >
       <EmptyState
         message={ID_TEXT.common.exampleEmptyTitle}
-        actionLabel={ID_TEXT.devUi.openDesignPreviewLink}
-        onAction={() => {
-          void navigate("/dev/ui");
-        }}
+        actionLabel={ID_TEXT.common.exampleEmptyAction}
+        onAction={onOpenAdd}
       />
     </AppShell>
+  );
+}
+
+function AuthenticatedWorkspace({
+  section,
+}: {
+  section: "home" | "records" | "wallets" | "budget" | "more";
+}) {
+  useSyncLifecycle();
+
+  const { me } = useAuth();
+  const userId = me?.id ?? "";
+  const theme = useResolvedTheme(me?.settings.theme);
+
+  const { wallets } = useLocalWallets(userId, false);
+  const { categories } = useLocalCategories(userId);
+
+  const [sheetOpen, setSheetOpen] = useState<boolean>(false);
+  const [editingTx, setEditingTx] = useState<LocalTransactionRow | null>(null);
+  const [deletedTx, setDeletedTx] = useState<LocalTransactionRow | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current !== null) {
+        window.clearTimeout(undoTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleOpenAdd = useCallback(() => {
+    setEditingTx(null);
+    setSheetOpen(true);
+  }, []);
+
+  const handleEditTx = useCallback((tx: LocalTransactionRow) => {
+    setEditingTx(tx);
+    setSheetOpen(true);
+  }, []);
+
+  const handleDeleted = useCallback((snapshot: LocalTransactionRow) => {
+    setDeletedTx(snapshot);
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+    undoTimerRef.current = window.setTimeout(() => {
+      setDeletedTx(null);
+      undoTimerRef.current = null;
+    }, 5000);
+  }, []);
+
+  const handleUndoDelete = useCallback(() => {
+    if (!deletedTx || !userId) return;
+    const toRestore = deletedTx;
+    setDeletedTx(null);
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    void restoreTransactionLocal(userId, toRestore);
+  }, [deletedTx, userId]);
+
+  return (
+    <>
+      {section === "home" ? (
+        <HomePage theme={theme} onOpenAdd={handleOpenAdd} onEditTx={handleEditTx} />
+      ) : section === "records" ? (
+        <RecordsPage theme={theme} onOpenAdd={handleOpenAdd} onEditTx={handleEditTx} />
+      ) : section === "wallets" ? (
+        <WalletsPage theme={theme} onOpenAddTx={handleOpenAdd} />
+      ) : section === "budget" ? (
+        <BudgetPlaceholder theme={theme} onOpenAdd={handleOpenAdd} />
+      ) : (
+        <MorePlaceholder theme={theme} onOpenAdd={handleOpenAdd} />
+      )}
+
+      {userId ? (
+        <QuickAddSheet
+          open={sheetOpen}
+          userId={userId}
+          wallets={wallets}
+          categories={categories}
+          editingTx={editingTx}
+          onClose={() => {
+            setSheetOpen(false);
+          }}
+          onDeleted={handleDeleted}
+        />
+      ) : null}
+
+      <Toast
+        open={deletedTx !== null}
+        message={ID_TEXT.tx.deletedToast}
+        actionLabel={ID_TEXT.common.undo}
+        onAction={handleUndoDelete}
+        onDismiss={() => {
+          setDeletedTx(null);
+        }}
+      />
+    </>
   );
 }
 
@@ -190,7 +363,7 @@ export function AppRoutes() {
         path="/"
         element={
           <RequireAuth>
-            <HomePlaceholder />
+            <AuthenticatedWorkspace section="home" />
           </RequireAuth>
         }
       />
@@ -198,7 +371,15 @@ export function AppRoutes() {
         path="/catatan"
         element={
           <RequireAuth>
-            <ComingSoonSection title={ID_TEXT.nav.records} />
+            <AuthenticatedWorkspace section="records" />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/dompet"
+        element={
+          <RequireAuth>
+            <AuthenticatedWorkspace section="wallets" />
           </RequireAuth>
         }
       />
@@ -206,7 +387,7 @@ export function AppRoutes() {
         path="/anggaran"
         element={
           <RequireAuth>
-            <ComingSoonSection title={ID_TEXT.nav.budget} />
+            <AuthenticatedWorkspace section="budget" />
           </RequireAuth>
         }
       />
@@ -214,7 +395,7 @@ export function AppRoutes() {
         path="/lainnya"
         element={
           <RequireAuth>
-            <ComingSoonSection title={ID_TEXT.nav.more} />
+            <AuthenticatedWorkspace section="more" />
           </RequireAuth>
         }
       />
