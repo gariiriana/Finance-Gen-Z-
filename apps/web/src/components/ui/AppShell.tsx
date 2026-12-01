@@ -1,0 +1,107 @@
+import { Home, ListOrdered, Menu, PieChart, Plus } from "lucide-react";
+import type { ReactNode } from "react";
+import { NavLink } from "react-router";
+import { ID_TEXT } from "../../i18n/id.js";
+import { BrandLogo } from "./BrandLogo.js";
+import { SyncIndicator, type SyncStatus } from "./StatusNotice.js";
+
+export interface AppShellProps {
+  title?: string;
+  theme?: "light" | "dark";
+  syncStatus?: SyncStatus;
+  onAddClick?: () => void;
+  headerRight?: ReactNode;
+  children: ReactNode;
+}
+
+export function AppShell({
+  title,
+  theme = "light",
+  syncStatus = "saved",
+  onAddClick,
+  headerRight,
+  children,
+}: AppShellProps) {
+  return (
+    <div className="fgzm-shell">
+      <aside className="fgzm-sidebar" aria-label="Navigasi utama">
+        <BrandLogo variant="full" size="header" theme={theme} />
+        <nav className="fgzm-sidebar-nav">
+          <NavLink to="/" end className="fgzm-sidebar-link">
+            <Home size={18} strokeWidth={1.75} aria-hidden="true" />
+            <span>{ID_TEXT.nav.home}</span>
+          </NavLink>
+          <NavLink to="/catatan" className="fgzm-sidebar-link">
+            <ListOrdered size={18} strokeWidth={1.75} aria-hidden="true" />
+            <span>{ID_TEXT.nav.records}</span>
+          </NavLink>
+          <NavLink to="/anggaran" className="fgzm-sidebar-link">
+            <PieChart size={18} strokeWidth={1.75} aria-hidden="true" />
+            <span>{ID_TEXT.nav.budget}</span>
+          </NavLink>
+          <NavLink to="/lainnya" className="fgzm-sidebar-link">
+            <Menu size={18} strokeWidth={1.75} aria-hidden="true" />
+            <span>{ID_TEXT.nav.more}</span>
+          </NavLink>
+          <NavLink to="/dev/ui" className="fgzm-sidebar-link">
+            <span>{ID_TEXT.nav.designSystem}</span>
+          </NavLink>
+        </nav>
+      </aside>
+
+      <main className="fgzm-main">
+        <header className="fgzm-header">
+          <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
+            <BrandLogo variant="monogram" size="header" theme={theme} />
+            <div style={{ minWidth: 0 }}>
+              <h1
+                style={{
+                  margin: 0,
+                  fontSize: "var(--text-lg)",
+                  fontWeight: 600,
+                  color: "var(--text)",
+                }}
+              >
+                {title ?? ID_TEXT.appName}
+              </h1>
+              <SyncIndicator status={syncStatus} />
+            </div>
+          </div>
+          {headerRight ? <div>{headerRight}</div> : null}
+        </header>
+
+        {children}
+      </main>
+
+      <nav className="fgzm-bottom-nav" aria-label="Navigasi bawah">
+        <NavLink to="/" end className="fgzm-nav-item">
+          <Home size={20} strokeWidth={1.75} aria-hidden="true" />
+          <span>{ID_TEXT.nav.home}</span>
+        </NavLink>
+        <NavLink to="/catatan" className="fgzm-nav-item">
+          <ListOrdered size={20} strokeWidth={1.75} aria-hidden="true" />
+          <span>{ID_TEXT.nav.records}</span>
+        </NavLink>
+        <div className="fgzm-fab-wrap">
+          <button
+            type="button"
+            className="fgzm-fab-btn"
+            aria-label={ID_TEXT.nav.add}
+            onClick={onAddClick}
+          >
+            <Plus size={24} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <span className="fgzm-fab-label">{ID_TEXT.nav.add}</span>
+        </div>
+        <NavLink to="/anggaran" className="fgzm-nav-item">
+          <PieChart size={20} strokeWidth={1.75} aria-hidden="true" />
+          <span>{ID_TEXT.nav.budget}</span>
+        </NavLink>
+        <NavLink to="/lainnya" className="fgzm-nav-item">
+          <Menu size={20} strokeWidth={1.75} aria-hidden="true" />
+          <span>{ID_TEXT.nav.more}</span>
+        </NavLink>
+      </nav>
+    </div>
+  );
+}
