@@ -13,6 +13,7 @@ import { coreDb, dataBinding } from "../db/shard.js";
 import { jsonError, type AppContext } from "../lib/errors.js";
 import { rateLimitHandle } from "../middleware/rateLimit.js";
 import { bootstrapUser, buildMeResponse } from "../services/bootstrap.js";
+import { rebuildUserLedger } from "../services/ledger.js";
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -136,6 +137,17 @@ meRoutes.patch("/", async (c) => {
   return c.json({ user });
 });
 
+meRoutes.post("/rebuild", async (c) => {
+  const uid = c.get("uid");
+  const shard = c.get("userShard");
+  if (!uid || shard === undefined) {
+    return jsonError(c, 403, "NOT_BOOTSTRAPPED", "Akun belum disiapkan.");
+  }
+
+  const result = await rebuildUserLedger(c.env, uid, shard);
+  return c.json({ ok: true, ...result });
+});
+
 meRoutes.put("/handle", rateLimitHandle, async (c) => {
   const uid = c.get("uid");
   const claims = c.get("tokenClaims");
@@ -229,4 +241,15 @@ meRoutes.put("/handle", rateLimitHandle, async (c) => {
 
   const user = await buildMeResponse(c.env, updated, claims);
   return c.json({ user });
+});
+
+meRoutes.post("/rebuild", async (c) => {
+  const uid = c.get("uid");
+  const shard = c.get("userShard");
+  if (!uid || shard === undefined) {
+    return jsonError(c, 403, "NOT_BOOTSTRAPPED", "Akun belum disiapkan.");
+  }
+
+  const result = await rebuildUserLedger(c.env, uid, shard);
+  return c.json({ ok: true, ...result });
 });

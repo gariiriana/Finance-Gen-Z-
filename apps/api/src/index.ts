@@ -11,6 +11,8 @@ import {
 } from "./middleware/security.js";
 import { handleRoutes } from "./routes/handles.js";
 import { meRoutes } from "./routes/me.js";
+import { syncRoutes } from "./routes/sync.js";
+import { transactionRoutes } from "./routes/transactions.js";
 
 export function createApp(options?: { jwksOverride?: JSONWebKeySet }) {
   const app = new Hono<AppContext>();
@@ -33,9 +35,14 @@ export function createApp(options?: { jwksOverride?: JSONWebKeySet }) {
   app.use("/api/me/*", authMiddleware, rateLimitByUser);
   app.use("/api/me", authMiddleware, rateLimitByUser);
   app.use("/api/handles/*", authMiddleware, rateLimitByUser);
+  app.use("/api/sync/*", authMiddleware, rateLimitByUser);
+  app.use("/api/transactions", authMiddleware, rateLimitByUser);
+  app.use("/api/transactions/*", authMiddleware, rateLimitByUser);
 
   app.route("/api/me", meRoutes);
   app.route("/api/handles", handleRoutes);
+  app.route("/api/sync", syncRoutes);
+  app.route("/api/transactions", transactionRoutes);
 
   app.all("/__/auth/*", async (c) => {
     const incomingUrl = new URL(c.req.url);
