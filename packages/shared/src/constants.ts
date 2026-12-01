@@ -1,0 +1,10 @@
+export const SHARD_COUNT = 4;
+
+export const RECEIPT_MAX_PER_USER = 20;
+export const RECEIPT_RETENTION_DAYS = 90;
+export const RECEIPT_MAX_SERVER_BYTES = 450 * 1024;
+export const RECEIPT_THUMB_MAX_SERVER_BYTES = 20 * 1024;
+export const AVATAR_MAX_SERVER_BYTES = 12 * 1024;
+export const MAX_TRANSACTION_AMOUNT = 999_999_999_999;
+
+export const MEDIA_SHARD_SOFT_LIMIT_BYTES = Math.floor(500 * 1024 * 1024 * 0.85);
