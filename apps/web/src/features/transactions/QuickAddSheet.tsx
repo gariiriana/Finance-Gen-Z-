@@ -71,6 +71,12 @@ function QuickAddSheetBody({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
 
+  const activeWalletId = wallets.some((w) => w.id === walletId) ? walletId : (wallets[0]?.id ?? "");
+  const activeToWalletId =
+    wallets.some((w) => w.id === toWalletId) && toWalletId !== activeWalletId
+      ? toWalletId
+      : (wallets.find((w) => w.id !== activeWalletId)?.id ?? "");
+
   const visibleCategories = categories.filter((c) => c.kind === txType);
   const activeCategoryId = visibleCategories.some((c) => c.id === categoryId)
     ? categoryId
@@ -80,8 +86,8 @@ function QuickAddSheetBody({
     setTxType(nextType);
     setError(null);
     if (nextType === "transfer") {
-      if (!toWalletId || toWalletId === walletId) {
-        const alt = wallets.find((w) => w.id !== walletId);
+      if (!activeToWalletId || activeToWalletId === activeWalletId) {
+        const alt = wallets.find((w) => w.id !== activeWalletId);
         if (alt) setToWalletId(alt.id);
       }
       return;
@@ -108,7 +114,7 @@ function QuickAddSheetBody({
     e.preventDefault();
     setError(null);
 
-    if (wallets.length === 0) {
+    if (wallets.length === 0 || !activeWalletId) {
       setError(ID_TEXT.tx.noWalletsPrompt);
       return;
     }
@@ -117,7 +123,7 @@ function QuickAddSheetBody({
       return;
     }
     if (txType === "transfer") {
-      if (!toWalletId || toWalletId === walletId) {
+      if (!activeToWalletId || activeToWalletId === activeWalletId) {
         setError(ID_TEXT.tx.sameWalletError);
         return;
       }
@@ -134,8 +140,8 @@ function QuickAddSheetBody({
         ...(editingTx ? { id: editingTx.id } : {}),
         type: txType,
         amount,
-        walletId,
-        toWalletId: txType === "transfer" ? toWalletId : null,
+        walletId: activeWalletId,
+        toWalletId: txType === "transfer" ? activeToWalletId : null,
         categoryId: txType === "transfer" ? null : activeCategoryId,
         goalId: editingTx?.goalId ?? null,
         note: note.trim(),
@@ -327,7 +333,7 @@ function QuickAddSheetBody({
           </span>
           <select
             aria-label={txType === "transfer" ? ID_TEXT.tx.fromWalletLabel : ID_TEXT.tx.walletLabel}
-            value={walletId}
+            value={activeWalletId}
             onChange={(e) => {
               setWalletId(e.target.value);
             }}
@@ -356,7 +362,7 @@ function QuickAddSheetBody({
             </span>
             <select
               aria-label={ID_TEXT.tx.toWalletLabel}
-              value={toWalletId}
+              value={activeToWalletId}
               onChange={(e) => {
                 setToWalletId(e.target.value);
               }}

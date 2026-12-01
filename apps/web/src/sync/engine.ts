@@ -58,6 +58,7 @@ export const useSyncStore = create<SyncStoreState>((set) => ({
     set({ lastError: null });
   },
   reset: () => {
+    fetchedOlderMonths.clear();
     set({
       status: typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "saved",
       pendingCount: 0,
@@ -70,6 +71,7 @@ export const useSyncStore = create<SyncStoreState>((set) => ({
   },
 }));
 
+const fetchedOlderMonths = new Set<string>();
 let activeSyncPromise: Promise<void> | null = null;
 
 function isOnline(): boolean {
@@ -283,4 +285,38 @@ export async function triggerServerRebuild(
 ): Promise<void> {
   await apiFetch<{ ok: true }>("/api/me/rebuild", getToken, { method: "POST" });
   await syncNow(userId, getToken, { forceFullPull: true });
+}
+
+export async function ensureMonthsLoaded(
+  userId: string,
+  months: readonly string[],
+  getToken: () => Promise<string>,
+): Promise<void> {
+  if (!isOnline() || !userId || months.length === 0) return;
+
+  for (const month of months) {
+    const cacheKey = `${userId}:${month}`;
+    if (fetchedOlderMonths.has(cacheKey)) continue;
+    fetchedOlderMonths.add(cacheKey);
+    try {
+      await ensureLocalDbOpen();
+      const res = await apiFetch<{ month: string; transactions: LocalTransactionRow[] }>(
+        `/api/transactions?month=${encodeURIComponent(month)}`,
+        getToken,
+      );
+      if (res.transactions.length > 0) {
+        const pendingOutbox = await localDb.outbox.toArray();
+        const pendingTxIds = new Set(
+          pendingOutbox.filter((o) => o.entity === "transaction").map((o) => o.id),
+        );
+        const safeTxs = res.transactions.filter((t) => !pendingTxIds.has(t.id));
+        if (safeTxs.length > 0) {
+          await localDb.transactions.bulkPut(safeTxs);
+          useSyncStore.setState((s) => ({ syncRevision: s.syncRevision + 1 }));
+        }
+      }
+    } catch {
+      fetchedOlderMonths.delete(cacheKey);
+    }
+  }
 }

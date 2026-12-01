@@ -1,6 +1,14 @@
-import { toLocalDateWib, toMonthKey } from "@fgzm/shared";
-import { LogOut, Wallet } from "lucide-react";
-import { useState } from "react";
+import {
+  computeRecapMetrics,
+  formatCompactRupiah,
+  formatWeekdayShortDateId,
+  getPeriodRange,
+  getTodayWibDate,
+  type PeriodMode,
+  type RecapTxInput,
+} from "@fgzm/shared";
+import { ChevronRight, LogOut, Wallet } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   AppShell,
@@ -14,7 +22,6 @@ import type { LocalTransactionRow } from "../../sync/db.js";
 import { useSyncStore } from "../../sync/engine.js";
 import {
   useLocalCategories,
-  useLocalSummary,
   useLocalTransactions,
   useLocalWallets,
 } from "../../sync/useSyncData.js";
@@ -27,24 +34,83 @@ export interface HomePageProps {
   onEditTx: (tx: LocalTransactionRow) => void;
 }
 
+function toRecapInput(row: LocalTransactionRow): RecapTxInput {
+  return {
+    id: row.id,
+    type: row.type,
+    amount: row.amount,
+    walletId: row.walletId,
+    toWalletId: row.toWalletId,
+    categoryId: row.categoryId,
+    note: row.note,
+    merchant: row.merchant,
+    occurredAt: row.occurredAt,
+    localDate: row.localDate,
+    receiptIds: [],
+    deleted: row.deleted,
+  };
+}
+
 export function HomePage({ theme, onOpenAdd, onEditTx }: HomePageProps) {
   const { me, signOut } = useAuth();
   const navigate = useNavigate();
   const userId = me?.id;
+  const periodMode: PeriodMode = me?.settings.periodMode === "payday" ? "payday" : "calendar";
+  const payday = me?.payday ?? null;
+
   const status = useSyncStore((s) => s.status);
   const pendingCount = useSyncStore((s) => s.pendingCount);
   const rejectedItems = useSyncStore((s) => s.rejectedItems);
   const dismissRejected = useSyncStore((s) => s.dismissRejected);
 
-  const [month] = useState<string>(() => toMonthKey(toLocalDateWib(Date.now())));
+  const [todayDate] = useState<string>(() => getTodayWibDate());
   const { wallets } = useLocalWallets(userId, true);
   const { categories } = useLocalCategories(userId);
-  const { transactions } = useLocalTransactions(userId, month);
-  const { summary } = useLocalSummary(userId, month);
+  const { transactions } = useLocalTransactions(userId);
 
-  const activeWallets = wallets.filter((w) => w.archived === 0);
-  const totalBalance = activeWallets.reduce((sum, w) => sum + w.balance, 0);
+  const activeWallets = useMemo(() => wallets.filter((w) => w.archived === 0), [wallets]);
+  const totalBalance = useMemo(
+    () => activeWallets.reduce((sum, w) => sum + w.balance, 0),
+    [activeWallets],
+  );
+
+  const compactWalletLine = useMemo(() => {
+    if (activeWallets.length === 0) return "";
+    const parts = activeWallets
+      .slice(0, 3)
+      .map((w) => `${w.name} ${formatCompactRupiah(w.balance).replace(/^Rp/, "")}`);
+    if (activeWallets.length > 3) {
+      parts.push(`+${String(activeWallets.length - 3)}`);
+    }
+    return parts.join(" · ");
+  }, [activeWallets]);
+
+  const recapInputs = useMemo(() => transactions.map(toRecapInput), [transactions]);
+
+  const todayRange = useMemo(
+    () => getPeriodRange(todayDate, "daily", periodMode, payday),
+    [todayDate, periodMode, payday],
+  );
+  const periodRange = useMemo(
+    () => getPeriodRange(todayDate, "monthly", periodMode, payday),
+    [todayDate, periodMode, payday],
+  );
+
+  const todayMetrics = useMemo(
+    () => computeRecapMetrics(recapInputs, [], todayRange),
+    [recapInputs, todayRange],
+  );
+  const periodMetrics = useMemo(
+    () => computeRecapMetrics(recapInputs, [], periodRange),
+    [recapInputs, periodRange],
+  );
+
   const recentTxs = transactions.slice(0, 5);
+  const todayAmount =
+    todayMetrics.expense > 0 && todayMetrics.income === 0
+      ? todayMetrics.expense
+      : Math.abs(todayMetrics.net);
+  const todayKind = todayMetrics.net > 0 ? "income" : todayMetrics.net < 0 ? "expense" : "neutral";
 
   return (
     <AppShell
@@ -78,6 +144,7 @@ export function HomePage({ theme, onOpenAdd, onEditTx }: HomePageProps) {
           />
         ) : null}
 
+        {/* Saldo & Periode Card (PRD §10.5 Beranda) */}
         <div
           style={{
             padding: "16px",
@@ -93,17 +160,28 @@ export function HomePage({ theme, onOpenAdd, onEditTx }: HomePageProps) {
             style={{
               display: "flex",
               flexWrap: "wrap",
-              alignItems: "center",
+              alignItems: "flex-start",
               justifyContent: "space-between",
               gap: "8px",
             }}
           >
-            <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
               <span style={{ fontSize: "var(--text-xs)", color: "var(--text-2)", fontWeight: 500 }}>
-                {ID_TEXT.home.netBalanceLabel}
+                {formatWeekdayShortDateId(todayDate)}
                 {me?.handle ? ` · @${me.handle}` : ""}
               </span>
+              <span style={{ fontSize: "var(--text-xs)", color: "var(--text-2)" }}>
+                {ID_TEXT.home.netBalanceLabel}
+              </span>
               <MoneyText amount={totalBalance} size="hero" align="left" />
+              {compactWalletLine ? (
+                <span
+                  className="tabular-nums"
+                  style={{ fontSize: "var(--text-xs)", color: "var(--text-2)" }}
+                >
+                  {compactWalletLine}
+                </span>
+              ) : null}
             </div>
 
             <Link
@@ -130,25 +208,62 @@ export function HomePage({ theme, onOpenAdd, onEditTx }: HomePageProps) {
 
           <div
             style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-              gap: "12px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "8px",
               paddingTop: "12px",
               borderTop: "1px solid var(--border)",
             }}
           >
-            <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-              <span style={{ fontSize: "var(--text-xs)", color: "var(--text-2)" }}>
-                {ID_TEXT.home.incomeLabel}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "8px",
+              }}
+            >
+              <span style={{ fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+                {ID_TEXT.home.todayLabel}
               </span>
-              <MoneyText amount={summary?.income ?? 0} kind="income" size="md" align="left" />
+              <MoneyText amount={todayAmount} kind={todayKind} size="md" />
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-              <span style={{ fontSize: "var(--text-xs)", color: "var(--text-2)" }}>
-                {ID_TEXT.home.expenseLabel}
+
+            <Link
+              to="/catatan"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "8px",
+                textDecoration: "none",
+                color: "var(--text)",
+                paddingTop: "8px",
+                borderTop: "1px solid var(--border)",
+                minHeight: "var(--touch-min)",
+              }}
+            >
+              <span
+                style={{
+                  fontSize: "var(--text-sm)",
+                  color: "var(--text-2)",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px",
+                }}
+              >
+                <span>
+                  {ID_TEXT.home.thisPeriodLabel} ({periodRange.label})
+                </span>
+                <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
               </span>
-              <MoneyText amount={summary?.expense ?? 0} kind="expense" size="md" align="left" />
-            </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                {periodMetrics.income > 0 ? (
+                  <MoneyText amount={periodMetrics.income} kind="income" size="sm" />
+                ) : null}
+                <MoneyText amount={periodMetrics.expense} kind="expense" size="md" />
+              </div>
+            </Link>
           </div>
         </div>
 
@@ -162,7 +277,7 @@ export function HomePage({ theme, onOpenAdd, onEditTx }: HomePageProps) {
             }}
           >
             <h2 style={{ margin: 0, fontSize: "var(--text-base)", fontWeight: 600 }}>
-              {ID_TEXT.home.recentTransactionsTitle}
+              {ID_TEXT.home.latestTitle}
             </h2>
             <Link
               to="/catatan"

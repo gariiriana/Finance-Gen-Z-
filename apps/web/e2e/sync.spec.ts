@@ -62,8 +62,9 @@ test.describe("M3 Ledger & Sync e2e (offline 50 tx -> online sync & wallet CRUD)
     // 2. Manage Wallets (/dompet): add second wallet & verify block/hidden flag
     await page.getByRole("link", { name: "Kelola dompet" }).click();
     await expect(page.getByRole("heading", { name: "Dompet" })).toBeVisible();
+    await expect(page.getByText("Rp1.000.000").first()).toBeVisible({ timeout: 10_000 });
 
-    await page.getByRole("button", { name: "Tambah dompet" }).click();
+    await page.getByRole("button", { name: "Tambah dompet" }).first().click();
     await expect(page.getByRole("heading", { name: "Tambah dompet" })).toBeVisible();
     await page.getByLabel("Nama dompet").fill("BCA");
     await page.getByRole("button", { name: "Bank", exact: true }).click();
