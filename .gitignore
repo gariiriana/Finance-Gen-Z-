@@ -15,6 +15,8 @@ dist/
 coverage/
 playwright-report/
 test-results/
+apps/api/worker-configuration.d.ts
+*-debug.log*
 
 # OS & editor
 .DS_Store

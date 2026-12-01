@@ -1,0 +1,35 @@
+{
+  "name": "finance-gen-zm",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently -n web,api,auth -c cyan,yellow,magenta \"pnpm --filter web dev\" \"pnpm --filter api dev\" \"pnpm dev:auth\"",
+    "dev:no-auth": "concurrently -n web,api -c cyan,yellow \"pnpm --filter web dev\" \"pnpm --filter api dev\"",
+    "dev:auth": "firebase emulators:start --only auth --project finance-gen-z",
+    "build": "pnpm --filter shared build && pnpm --filter web build",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter shared test && pnpm --filter web test && pnpm --filter api test",
+    "d1:migrate:local": "tsx scripts/d1-migrate-all.ts --local"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.7",
+    "concurrently": "10.0.7",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0"
+  }
+}
