@@ -1,9 +1,11 @@
 import {
   computeRecapMetrics,
   formatCompactRupiah,
+  formatShortDateId,
   formatWeekdayShortDateId,
   getPeriodRange,
   getTodayWibDate,
+  toLocalDateWib,
   type PeriodMode,
   type RecapTxInput,
 } from "@fgzm/shared";
@@ -22,6 +24,7 @@ import type { LocalTransactionRow } from "../../sync/db.js";
 import { useSyncStore } from "../../sync/engine.js";
 import {
   useLocalCategories,
+  useLocalReceipts,
   useLocalTransactions,
   useLocalWallets,
 } from "../../sync/useSyncData.js";
@@ -64,9 +67,18 @@ export function HomePage({ theme, onOpenAdd, onEditTx }: HomePageProps) {
   const dismissRejected = useSyncStore((s) => s.dismissRejected);
 
   const [todayDate] = useState<string>(() => getTodayWibDate());
+  const [expiryCutoff] = useState<number>(() => Date.now() + 7 * 24 * 60 * 60 * 1000);
   const { wallets } = useLocalWallets(userId, true);
   const { categories } = useLocalCategories(userId);
   const { transactions } = useLocalTransactions(userId);
+  const { receipts } = useLocalReceipts(userId);
+
+  const expiringReceipts = useMemo(
+    () => receipts.filter((r) => r.expiresAt <= expiryCutoff),
+    [receipts, expiryCutoff],
+  );
+  const earliestExpiry =
+    expiringReceipts.length > 0 ? Math.min(...expiringReceipts.map((r) => r.expiresAt)) : null;
 
   const activeWallets = useMemo(() => wallets.filter((w) => w.archived === 0), [wallets]);
   const totalBalance = useMemo(
@@ -313,6 +325,29 @@ export function HomePage({ theme, onOpenAdd, onEditTx }: HomePageProps) {
 
         {me && !me.emailVerified ? (
           <StatusNotice tone="warn" message={ID_TEXT.home.emailUnverifiedBadge} />
+        ) : null}
+
+        {earliestExpiry !== null ? (
+          <StatusNotice
+            tone="warn"
+            message={ID_TEXT.receipts.expiringBanner(
+              expiringReceipts.length,
+              formatShortDateId(toLocalDateWib(earliestExpiry)),
+            )}
+            action={
+              <Link
+                to="/struk"
+                style={{
+                  fontSize: "var(--text-sm)",
+                  fontWeight: 600,
+                  color: "var(--brand)",
+                  textDecoration: "none",
+                }}
+              >
+                {ID_TEXT.receipts.manageOldReceipts}
+              </Link>
+            }
+          />
         ) : null}
       </div>
     </AppShell>

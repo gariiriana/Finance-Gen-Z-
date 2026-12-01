@@ -3,6 +3,7 @@ import {
   ensureLocalDbOpen,
   localDb,
   type LocalCategoryRow,
+  type LocalReceiptIndexRow,
   type LocalSummaryRow,
   type LocalTransactionRow,
   type LocalWalletRow,
@@ -128,4 +129,21 @@ export function useLocalSummary(
     [userId, month],
   );
   return { summary: data, loading };
+}
+
+export function useLocalReceipts(userId: string | undefined): {
+  receipts: LocalReceiptIndexRow[];
+  loading: boolean;
+} {
+  const { data, loading } = useDexieQuery<LocalReceiptIndexRow[]>(
+    Boolean(userId),
+    [],
+    async () => {
+      if (!userId) return [];
+      const rows = await localDb.receipts_index.where("userId").equals(userId).toArray();
+      return rows.filter((r) => r.deleted === 0).sort((a, b) => b.createdAt - a.createdAt);
+    },
+    [userId],
+  );
+  return { receipts: data, loading };
 }

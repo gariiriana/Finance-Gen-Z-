@@ -1,4 +1,4 @@
-import { Wallet } from "lucide-react";
+import { Paperclip, Wallet } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useSearchParams } from "react-router";
 import { AppShell, EmptyState, Skeleton, StatusNotice, Toast } from "./components/ui/index.js";
@@ -13,11 +13,12 @@ import { HomePage } from "./features/home/HomePage.js";
 import { OnboardingPage } from "./features/onboarding/OnboardingPage.js";
 import { QuickAddSheet } from "./features/transactions/QuickAddSheet.js";
 import { RecordsPage } from "./features/transactions/RecordsPage.js";
+import { ReceiptsGalleryPage } from "./features/receipts/ReceiptsGalleryPage.js";
 import { WalletsPage } from "./features/wallets/WalletsPage.js";
 import { ID_TEXT } from "./i18n/id.js";
 import type { LocalTransactionRow } from "./sync/db.js";
 import { useSyncStore } from "./sync/engine.js";
-import { useLocalCategories, useLocalWallets } from "./sync/useSyncData.js";
+import { useLocalCategories, useLocalReceipts, useLocalWallets } from "./sync/useSyncData.js";
 import { useSyncLifecycle } from "./sync/useSyncLifecycle.js";
 import { restoreTransactionLocal } from "./sync/writer.js";
 import { Button } from "./components/ui/index.js";
@@ -182,6 +183,26 @@ function MorePlaceholder({ theme, onOpenAdd }: { theme: "light" | "dark"; onOpen
         </Link>
 
         <Link
+          to="/struk"
+          style={{
+            minHeight: "var(--touch-min)",
+            padding: "12px 14px",
+            borderRadius: "var(--radius)",
+            border: "1px solid var(--border)",
+            backgroundColor: "var(--surface)",
+            color: "var(--text)",
+            textDecoration: "none",
+            fontWeight: 600,
+            display: "flex",
+            alignItems: "center",
+            gap: "10px",
+          }}
+        >
+          <Paperclip size={18} strokeWidth={1.75} aria-hidden="true" />
+          <span>{ID_TEXT.receipts.pageTitle}</span>
+        </Link>
+
+        <Link
           to="/dev/ui"
           style={{
             minHeight: "var(--touch-min)",
@@ -233,16 +254,17 @@ function BudgetPlaceholder({
 function AuthenticatedWorkspace({
   section,
 }: {
-  section: "home" | "records" | "wallets" | "budget" | "more";
+  section: "home" | "records" | "wallets" | "receipts" | "budget" | "more";
 }) {
   useSyncLifecycle();
 
-  const { me } = useAuth();
+  const { me, getIdToken } = useAuth();
   const userId = me?.id ?? "";
   const theme = useResolvedTheme(me?.settings.theme);
 
   const { wallets } = useLocalWallets(userId, false);
   const { categories } = useLocalCategories(userId);
+  const { receipts } = useLocalReceipts(userId);
 
   const [sheetOpen, setSheetOpen] = useState<boolean>(false);
   const [editingTx, setEditingTx] = useState<LocalTransactionRow | null>(null);
@@ -297,6 +319,8 @@ function AuthenticatedWorkspace({
         <RecordsPage theme={theme} onOpenAdd={handleOpenAdd} onEditTx={handleEditTx} />
       ) : section === "wallets" ? (
         <WalletsPage theme={theme} onOpenAddTx={handleOpenAdd} />
+      ) : section === "receipts" ? (
+        <ReceiptsGalleryPage theme={theme} onOpenAddTx={handleOpenAdd} />
       ) : section === "budget" ? (
         <BudgetPlaceholder theme={theme} onOpenAdd={handleOpenAdd} />
       ) : (
@@ -309,6 +333,8 @@ function AuthenticatedWorkspace({
           userId={userId}
           wallets={wallets}
           categories={categories}
+          receipts={receipts}
+          getToken={getIdToken}
           editingTx={editingTx}
           onClose={() => {
             setSheetOpen(false);
@@ -380,6 +406,14 @@ export function AppRoutes() {
         element={
           <RequireAuth>
             <AuthenticatedWorkspace section="wallets" />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/struk"
+        element={
+          <RequireAuth>
+            <AuthenticatedWorkspace section="receipts" />
           </RequireAuth>
         }
       />

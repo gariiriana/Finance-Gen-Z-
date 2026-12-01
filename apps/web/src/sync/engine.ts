@@ -2,6 +2,7 @@ import type { SyncMutation, SyncPushRejected, SyncPushResponse } from "@fgzm/sha
 import { create } from "zustand";
 import { apiFetch } from "../lib/api.js";
 import type { SyncStatus } from "../components/ui/index.js";
+import { uploadReceiptWithProgress } from "../features/receipts/api.js";
 import {
   ensureLocalDbOpen,
   localDb,
@@ -80,7 +81,11 @@ function isOnline(): boolean {
 
 export async function refreshPendingCount(): Promise<number> {
   await ensureLocalDbOpen();
-  const count = await localDb.outbox.count();
+  const [outboxCount, queueCount] = await Promise.all([
+    localDb.outbox.count(),
+    localDb.receipt_upload_queue.count(),
+  ]);
+  const count = outboxCount + queueCount;
   const online = isOnline();
   useSyncStore.setState((s) => ({
     pendingCount: count,
@@ -91,7 +96,11 @@ export async function refreshPendingCount(): Promise<number> {
 
 export async function notifyLocalWrite(): Promise<void> {
   await ensureLocalDbOpen();
-  const count = await localDb.outbox.count();
+  const [outboxCount, queueCount] = await Promise.all([
+    localDb.outbox.count(),
+    localDb.receipt_upload_queue.count(),
+  ]);
+  const count = outboxCount + queueCount;
   const online = isOnline();
   useSyncStore.setState((s) => ({
     pendingCount: count,
@@ -182,11 +191,32 @@ async function runSyncNow(
         }));
       }
 
-      const remaining = await localDb.outbox.count();
+      const remaining =
+        (await localDb.outbox.count()) + (await localDb.receipt_upload_queue.count());
       useSyncStore.setState({ pendingCount: remaining });
 
       if (doneIds.length === 0) {
         break;
+      }
+    }
+
+    // 1b. Upload any offline-queued receipt blobs after their transactions exist on server
+    if (isOnline()) {
+      const queuedReceipts = await localDb.receipt_upload_queue.orderBy("createdAt").toArray();
+      for (const queued of queuedReceipts) {
+        if (queued.userId !== userId || !isOnline()) continue;
+        try {
+          await uploadReceiptWithProgress({
+            getToken,
+            imageBlob: queued.imageBlob,
+            thumbBlob: queued.thumbBlob,
+            txId: queued.txId,
+          });
+          await localDb.receipt_upload_queue.delete(queued.id);
+        } catch {
+          // Stop queue flush on error (e.g., quota full or transient offline) and surface error cleanly
+          break;
+        }
       }
     }
 
@@ -260,7 +290,8 @@ async function runSyncNow(
       if (!pullRes.hasMore) break;
     }
 
-    const finalCount = await localDb.outbox.count();
+    const finalCount =
+      (await localDb.outbox.count()) + (await localDb.receipt_upload_queue.count());
     useSyncStore.setState((s) => ({
       isSyncing: false,
       pendingCount: finalCount,
@@ -269,7 +300,8 @@ async function runSyncNow(
       syncRevision: s.syncRevision + 1,
     }));
   } catch (err) {
-    const finalCount = await localDb.outbox.count();
+    const finalCount =
+      (await localDb.outbox.count()) + (await localDb.receipt_upload_queue.count());
     useSyncStore.setState({
       isSyncing: false,
       pendingCount: finalCount,

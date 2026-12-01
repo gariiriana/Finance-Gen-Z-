@@ -85,3 +85,41 @@ export function ProgressBar({ label, allocated, spent, color }: ProgressBarProps
     </div>
   );
 }
+
+export function MeterBar({ label, value, max }: { label: string; value: number; max: number }) {
+  const safeMax = Math.max(1, max);
+  const clamped = Math.min(100, Math.max(0, Math.round((value / safeMax) * 100)));
+  const isFull = value >= max;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+      <span style={{ fontSize: "var(--text-sm)", fontWeight: 500, color: "var(--text)" }}>
+        {label}
+      </span>
+      <div
+        role="progressbar"
+        aria-label={label}
+        aria-valuenow={value}
+        aria-valuemin={0}
+        aria-valuemax={safeMax}
+        style={{
+          width: "100%",
+          height: "8px",
+          borderRadius: "var(--radius-sm)",
+          backgroundColor: "var(--surface-2)",
+          overflow: "hidden",
+        }}
+      >
+        <div
+          style={{
+            width: `${String(clamped)}%`,
+            height: "100%",
+            backgroundColor: isFull ? "var(--warn)" : "var(--brand)",
+            borderRadius: "var(--radius-sm)",
+            transition: "width var(--motion-fast) ease-out",
+          }}
+        />
+      </div>
+    </div>
+  );
+}

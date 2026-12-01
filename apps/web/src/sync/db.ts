@@ -139,6 +139,12 @@ export interface LocalReceiptIndexRow {
 
 export interface LocalReceiptUploadRow {
   id: string;
+  userId: string;
+  txId: string | null;
+  imageBlob: Blob;
+  thumbBlob: Blob;
+  width: number;
+  height: number;
   createdAt: number;
 }
 
