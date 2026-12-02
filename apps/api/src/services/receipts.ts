@@ -5,7 +5,7 @@ import {
   RECEIPT_THUMB_MAX_SERVER_BYTES,
   createUlid,
 } from "@fgzm/shared";
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { partners, users } from "../db/schema/core.js";
 import { receiptsIndex, transactions, userState, wallets } from "../db/schema/data.js";
@@ -301,19 +301,39 @@ async function resolveReadableReceiptOwner(
     .limit(1);
   if (!partnerReceipt) return null;
 
+  const hiddenWalletIds = await partnerDb
+    .select({ id: wallets.id })
+    .from(wallets)
+    .where(and(eq(wallets.userId, partnerUid), eq(wallets.hiddenFromPartner, 1)));
+  const hiddenSet = new Set(hiddenWalletIds.map((w) => w.id));
+
   if (partnerReceipt.txId) {
     const [tx] = await partnerDb
       .select()
       .from(transactions)
       .where(and(eq(transactions.id, partnerReceipt.txId), eq(transactions.userId, partnerUid)))
       .limit(1);
-    if (tx) {
-      const hiddenWalletIds = await partnerDb
-        .select({ id: wallets.id })
-        .from(wallets)
-        .where(and(eq(wallets.userId, partnerUid), eq(wallets.hiddenFromPartner, 1)));
-      const hiddenSet = new Set(hiddenWalletIds.map((w) => w.id));
-      if (hiddenSet.has(tx.walletId) || (tx.toWalletId && hiddenSet.has(tx.toWalletId))) {
+    if (tx && (hiddenSet.has(tx.walletId) || (tx.toWalletId && hiddenSet.has(tx.toWalletId)))) {
+      return null;
+    }
+  } else if (hiddenSet.size > 0) {
+    // Also guard if receipt was attached to a hidden-wallet tx via sync without updating receipts_index.tx_id
+    const hiddenIdArr = [...hiddenSet];
+    const hiddenTxs = await partnerDb
+      .select({ receiptIds: transactions.receiptIds })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.userId, partnerUid),
+          eq(transactions.deleted, 0),
+          or(
+            inArray(transactions.walletId, hiddenIdArr),
+            inArray(transactions.toWalletId, hiddenIdArr),
+          ),
+        ),
+      );
+    for (const row of hiddenTxs) {
+      if (parseJsonStringArray(row.receiptIds).includes(receiptId)) {
         return null;
       }
     }

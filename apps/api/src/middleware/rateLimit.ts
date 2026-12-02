@@ -32,6 +32,10 @@ async function checkLimit(
 }
 
 export const rateLimitByIp: MiddlewareHandler<AppContext> = async (c, next) => {
+  if (c.env.APP_ENV === "development") {
+    await next();
+    return;
+  }
   const limited = await checkLimit(c, c.env.RL_IP, `ip:${getClientIp(c)}`);
   if (limited) return limited;
   await next();

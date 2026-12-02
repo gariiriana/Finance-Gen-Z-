@@ -13,6 +13,7 @@ import { handleRoutes } from "./routes/handles.js";
 import { avatarRoutes } from "./routes/avatars.js";
 import { meRoutes } from "./routes/me.js";
 import { createOcrRoutes } from "./routes/ocr.js";
+import { partnerRoutes } from "./routes/partner.js";
 import { receiptRoutes } from "./routes/receipts.js";
 import { syncRoutes } from "./routes/sync.js";
 import { transactionRoutes } from "./routes/transactions.js";
@@ -51,6 +52,8 @@ export function createApp(options?: {
   app.use("/api/receipts", authMiddleware, rateLimitByUser);
   app.use("/api/receipts/*", authMiddleware, rateLimitByUser);
   app.use("/api/ocr", authMiddleware, rateLimitByUser);
+  app.use("/api/partner", authMiddleware, rateLimitByUser);
+  app.use("/api/partner/*", authMiddleware, rateLimitByUser);
 
   app.route("/api/me", meRoutes);
   app.route("/api/avatars", avatarRoutes);
@@ -58,6 +61,7 @@ export function createApp(options?: {
   app.route("/api/sync", syncRoutes);
   app.route("/api/transactions", transactionRoutes);
   app.route("/api/receipts", receiptRoutes);
+  app.route("/api/partner", partnerRoutes);
   app.route(
     "/api/ocr",
     createOcrRoutes(
