@@ -121,7 +121,14 @@ export const BudgetPayloadSchema = z
 
 export type BudgetPayload = z.infer<typeof BudgetPayloadSchema>;
 
-export const SyncEntityEnum = z.enum(["wallet", "category", "transaction", "budget"]);
+export const SyncEntityEnum = z.enum([
+  "wallet",
+  "category",
+  "transaction",
+  "budget",
+  "goal",
+  "recurring",
+]);
 export type SyncEntity = z.infer<typeof SyncEntityEnum>;
 export const SyncOpEnum = z.enum(["upsert", "delete"]);
 
