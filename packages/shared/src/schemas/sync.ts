@@ -77,7 +77,52 @@ export const TransactionPayloadSchema = z
 
 export type TransactionPayload = z.infer<typeof TransactionPayloadSchema>;
 
-export const SyncEntityEnum = z.enum(["wallet", "category", "transaction"]);
+export const BudgetPosPayloadSchema = z.object({
+  id: z.string().min(1).max(64),
+  name: z.string().trim().min(1).max(40),
+  bp: z.number().int().min(0).max(10_000),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  categoryIds: z.array(z.string().min(1).max(64)).max(50).default([]),
+  goalId: z.string().min(1).max(64).nullable().optional(),
+});
+
+export const BudgetPayloadSchema = z
+  .object({
+    period: z.string().min(4).max(32),
+    totalAmount: z.number().int().min(0).max(MAX_TRANSACTION_AMOUNT),
+    basis: z.enum(["manual", "income"]),
+    pos: z.array(BudgetPosPayloadSchema).min(1).max(12),
+    copiedFrom: z.string().min(4).max(32).nullable().optional(),
+  })
+  .superRefine((val, ctx) => {
+    const totalBp = val.pos.reduce((acc, item) => acc + item.bp, 0);
+    if (totalBp !== 10_000) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Total persentase pos harus tepat 100%.",
+        path: ["pos"],
+      });
+    }
+    const seen = new Set<string>();
+    for (const item of val.pos) {
+      for (const catId of item.categoryIds) {
+        if (seen.has(catId)) {
+          ctx.addIssue({
+            code: "custom",
+            message: "Satu kategori hanya boleh masuk ke satu pos.",
+            path: ["pos"],
+          });
+          return;
+        }
+        seen.add(catId);
+      }
+    }
+  });
+
+export type BudgetPayload = z.infer<typeof BudgetPayloadSchema>;
+
+export const SyncEntityEnum = z.enum(["wallet", "category", "transaction", "budget"]);
+export type SyncEntity = z.infer<typeof SyncEntityEnum>;
 export const SyncOpEnum = z.enum(["upsert", "delete"]);
 
 export const SyncMutationSchema = z.object({
