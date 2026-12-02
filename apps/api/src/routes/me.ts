@@ -9,13 +9,35 @@ import {
 import { and, eq, gt, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { handleReservations, users } from "../db/schema/core.js";
-import { coreDb, dataBinding } from "../db/shard.js";
+import { coreDb, dataBinding, mediaBinding } from "../db/shard.js";
+import { sha256Hex } from "../lib/crypto.js";
 import { jsonError, type AppContext } from "../lib/errors.js";
-import { rateLimitHandle } from "../middleware/rateLimit.js";
+import { rateLimitHandle, rateLimitUpload } from "../middleware/rateLimit.js";
 import { bootstrapUser, buildMeResponse } from "../services/bootstrap.js";
 import { rebuildUserLedger } from "../services/ledger.js";
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_AVATAR_BYTES = 24_576;
+
+function detectAvatarMime(bytes: Uint8Array): "image/webp" | "image/jpeg" | null {
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  if (bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  return null;
+}
 
 export const meRoutes = new Hono<AppContext>();
 
@@ -137,17 +159,6 @@ meRoutes.patch("/", async (c) => {
   return c.json({ user });
 });
 
-meRoutes.post("/rebuild", async (c) => {
-  const uid = c.get("uid");
-  const shard = c.get("userShard");
-  if (!uid || shard === undefined) {
-    return jsonError(c, 403, "NOT_BOOTSTRAPPED", "Akun belum disiapkan.");
-  }
-
-  const result = await rebuildUserLedger(c.env, uid, shard);
-  return c.json({ ok: true, ...result });
-});
-
 meRoutes.put("/handle", rateLimitHandle, async (c) => {
   const uid = c.get("uid");
   const claims = c.get("tokenClaims");
@@ -237,6 +248,109 @@ meRoutes.put("/handle", rateLimitHandle, async (c) => {
   const [updated] = await core.select().from(users).where(eq(users.id, uid)).limit(1);
   if (!updated) {
     return jsonError(c, 500, "INTERNAL_ERROR", "Gagal memperbarui @ID.");
+  }
+
+  const user = await buildMeResponse(c.env, updated, claims);
+  return c.json({ user });
+});
+
+meRoutes.put("/avatar", rateLimitUpload, async (c) => {
+  const uid = c.get("uid");
+  const claims = c.get("tokenClaims");
+  if (!uid || !claims) {
+    return jsonError(c, 401, "UNAUTHORIZED", "Token sesi tidak ditemukan.");
+  }
+
+  const core = coreDb(c.env);
+  const [existing] = await core.select().from(users).where(eq(users.id, uid)).limit(1);
+  if (!existing) {
+    return jsonError(c, 403, "NOT_BOOTSTRAPPED", "Akun belum disiapkan.");
+  }
+
+  const contentType = (c.req.header("content-type") ?? "").toLowerCase();
+  let bytes: Uint8Array;
+  if (contentType.includes("multipart/form-data")) {
+    const form = await c.req.formData().catch(() => null);
+    const fileEntry = form?.get("avatar");
+    if (!fileEntry || typeof fileEntry === "string") {
+      return jsonError(c, 400, "VALIDATION_ERROR", "File avatar wajib dikirim.");
+    }
+    const blob = fileEntry as unknown as { arrayBuffer(): Promise<ArrayBuffer> };
+    bytes = new Uint8Array(await blob.arrayBuffer());
+  } else {
+    bytes = new Uint8Array(await c.req.arrayBuffer());
+  }
+
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_AVATAR_BYTES) {
+    return jsonError(
+      c,
+      400,
+      "PAYLOAD_TOO_LARGE",
+      "Ukuran foto profil harus antara 1 B sampai 24 KB.",
+    );
+  }
+
+  const mime = detectAvatarMime(bytes);
+  if (!mime) {
+    return jsonError(c, 400, "INVALID_IMAGE", "Foto profil harus berformat WebP atau JPEG.");
+  }
+
+  const etag = await sha256Hex(bytes);
+  const now = Date.now();
+  const mBinding = mediaBinding(c.env, existing.shard);
+  const storedBytes = new Uint8Array(bytes.byteLength);
+  storedBytes.set(bytes);
+
+  await mBinding
+    .prepare(
+      `INSERT INTO avatars (user_id, mime, data, etag, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         mime = excluded.mime,
+         data = excluded.data,
+         etag = excluded.etag,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(uid, mime, storedBytes, etag, now)
+    .run();
+
+  await core.update(users).set({ photoSource: "upload", updatedAt: now }).where(eq(users.id, uid));
+
+  const [updated] = await core.select().from(users).where(eq(users.id, uid)).limit(1);
+  if (!updated) {
+    return jsonError(c, 500, "INTERNAL_ERROR", "Gagal memperbarui profil.");
+  }
+
+  const user = await buildMeResponse(c.env, updated, claims);
+  return c.json({ user, etag });
+});
+
+meRoutes.delete("/avatar", async (c) => {
+  const uid = c.get("uid");
+  const claims = c.get("tokenClaims");
+  if (!uid || !claims) {
+    return jsonError(c, 401, "UNAUTHORIZED", "Token sesi tidak ditemukan.");
+  }
+
+  const core = coreDb(c.env);
+  const [existing] = await core.select().from(users).where(eq(users.id, uid)).limit(1);
+  if (!existing) {
+    return jsonError(c, 403, "NOT_BOOTSTRAPPED", "Akun belum disiapkan.");
+  }
+
+  const mBinding = mediaBinding(c.env, existing.shard);
+  await mBinding.prepare("DELETE FROM avatars WHERE user_id = ?").bind(uid).run();
+
+  const nextSource = existing.googlePhotoUrl ? "google" : "none";
+  const now = Date.now();
+  await core
+    .update(users)
+    .set({ photoSource: nextSource, updatedAt: now })
+    .where(eq(users.id, uid));
+
+  const [updated] = await core.select().from(users).where(eq(users.id, uid)).limit(1);
+  if (!updated) {
+    return jsonError(c, 500, "INTERNAL_ERROR", "Gagal memperbarui profil.");
   }
 
   const user = await buildMeResponse(c.env, updated, claims);

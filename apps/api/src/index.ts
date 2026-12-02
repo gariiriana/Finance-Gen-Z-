@@ -10,6 +10,7 @@ import {
   bodyLimitMiddleware,
 } from "./middleware/security.js";
 import { handleRoutes } from "./routes/handles.js";
+import { avatarRoutes } from "./routes/avatars.js";
 import { meRoutes } from "./routes/me.js";
 import { createOcrRoutes } from "./routes/ocr.js";
 import { receiptRoutes } from "./routes/receipts.js";
@@ -42,6 +43,7 @@ export function createApp(options?: {
   const authMiddleware = createAuthMiddleware(options);
   app.use("/api/me/*", authMiddleware, rateLimitByUser);
   app.use("/api/me", authMiddleware, rateLimitByUser);
+  app.use("/api/avatars/*", authMiddleware, rateLimitByUser);
   app.use("/api/handles/*", authMiddleware, rateLimitByUser);
   app.use("/api/sync/*", authMiddleware, rateLimitByUser);
   app.use("/api/transactions", authMiddleware, rateLimitByUser);
@@ -51,6 +53,7 @@ export function createApp(options?: {
   app.use("/api/ocr", authMiddleware, rateLimitByUser);
 
   app.route("/api/me", meRoutes);
+  app.route("/api/avatars", avatarRoutes);
   app.route("/api/handles", handleRoutes);
   app.route("/api/sync", syncRoutes);
   app.route("/api/transactions", transactionRoutes);
