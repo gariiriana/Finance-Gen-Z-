@@ -11,6 +11,7 @@ export * from "./periods.js";
 export * from "./recurring.js";
 export * from "./schemas/me.js";
 export * from "./schemas/ocr.js";
+export * from "./schemas/partner.js";
 export * from "./schemas/sync.js";
 export * from "./shard.js";
 export * from "./tokens.js";
