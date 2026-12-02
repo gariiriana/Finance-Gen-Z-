@@ -5,6 +5,7 @@ import {
   toDateTimeLocalWib,
   type OcrItem,
   type OcrResult,
+  type PeriodMode,
 } from "@fgzm/shared";
 import { Paperclip, ScanLine, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent, type SyntheticEvent } from "react";
@@ -20,11 +21,12 @@ import {
 } from "../../components/ui/index.js";
 import { ID_TEXT } from "../../i18n/id.js";
 import { ApiError, apiFetch } from "../../lib/api.js";
-import type {
-  LocalCategoryRow,
-  LocalReceiptIndexRow,
-  LocalTransactionRow,
-  LocalWalletRow,
+import {
+  localDb,
+  type LocalCategoryRow,
+  type LocalReceiptIndexRow,
+  type LocalTransactionRow,
+  type LocalWalletRow,
 } from "../../sync/db.js";
 import {
   deleteTransactionLocal,
@@ -41,6 +43,7 @@ import { OcrConsentDialog } from "../receipts/OcrConsentDialog.js";
 import { ReceiptThumbnail } from "../receipts/ReceiptThumbnail.js";
 import { ReceiptViewer } from "../receipts/ReceiptViewer.js";
 import { runLocalTesseractOcr } from "../receipts/tesseractOcr.js";
+import { evaluateBudgetThresholdToast } from "../budgets/budgetThreshold.js";
 
 export interface QuickAddSheetProps {
   open: boolean;
@@ -49,12 +52,15 @@ export interface QuickAddSheetProps {
   categories: LocalCategoryRow[];
   receipts: LocalReceiptIndexRow[];
   ocrConsent: "unset" | "granted" | "local-only";
+  periodMode?: PeriodMode;
+  payday?: number | null;
   autoScanTrigger?: boolean;
   onRefreshMe: () => Promise<unknown>;
   getToken: () => Promise<string>;
   editingTx?: LocalTransactionRow | null;
   onClose: () => void;
   onDeleted: (snapshot: LocalTransactionRow) => void;
+  onBudgetAlert?: (message: string) => void;
 }
 
 type TxType = "expense" | "income" | "transfer";
@@ -113,12 +119,15 @@ function QuickAddSheetBody({
   categories,
   receipts,
   ocrConsent,
+  periodMode = "calendar",
+  payday = null,
   autoScanTrigger,
   onRefreshMe,
   getToken,
   editingTx,
   onClose,
   onDeleted,
+  onBudgetAlert,
 }: Omit<QuickAddSheetProps, "open">) {
   const lastSel = getLastTxSelection(userId);
   const firstWalletId = wallets[0]?.id ?? "";
@@ -426,6 +435,23 @@ function QuickAddSheetBody({
           height: pending.height,
         });
         URL.revokeObjectURL(pending.previewUrl);
+      }
+
+      if (!editingTx && savedTx.type === "expense" && onBudgetAlert) {
+        const [allBudgets, allTxs] = await Promise.all([
+          localDb.budgets.where("userId").equals(userId).toArray(),
+          localDb.transactions.where("userId").equals(userId).toArray(),
+        ]);
+        const alertMsg = evaluateBudgetThresholdToast({
+          budgets: allBudgets,
+          transactions: allTxs,
+          savedTx,
+          periodMode,
+          payday,
+        });
+        if (alertMsg) {
+          onBudgetAlert(alertMsg);
+        }
       }
 
       onClose();
@@ -1000,12 +1026,15 @@ export function QuickAddSheet(props: QuickAddSheetProps) {
           categories={props.categories}
           receipts={props.receipts}
           ocrConsent={props.ocrConsent}
+          periodMode={props.periodMode ?? "calendar"}
+          payday={props.payday ?? null}
           autoScanTrigger={props.autoScanTrigger ?? false}
           onRefreshMe={props.onRefreshMe}
           getToken={props.getToken}
           editingTx={editingTx ?? null}
           onClose={onClose}
           onDeleted={props.onDeleted}
+          {...(props.onBudgetAlert ? { onBudgetAlert: props.onBudgetAlert } : {})}
         />
       ) : null}
     </BottomSheet>

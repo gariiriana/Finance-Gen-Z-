@@ -1,7 +1,7 @@
 import { Paperclip, Wallet } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useSearchParams } from "react-router";
-import { AppShell, EmptyState, Skeleton, StatusNotice, Toast } from "./components/ui/index.js";
+import { AppShell, Skeleton, StatusNotice, Toast } from "./components/ui/index.js";
 import { AuthActionPage } from "./features/auth/AuthActionPage.js";
 import { AuthLayout } from "./features/auth/AuthLayout.js";
 import { AuthProvider, useAuth } from "./features/auth/AuthProvider.js";
@@ -9,6 +9,7 @@ import { ForgotPasswordPage } from "./features/auth/ForgotPasswordPage.js";
 import { LoginPage } from "./features/auth/LoginPage.js";
 import { RegisterPage } from "./features/auth/RegisterPage.js";
 import { DevUiPage } from "./features/dev/DevUiPage.js";
+import { BudgetsPage } from "./features/budgets/BudgetsPage.js";
 import { HomePage } from "./features/home/HomePage.js";
 import { OnboardingPage } from "./features/onboarding/OnboardingPage.js";
 import { QuickAddSheet } from "./features/transactions/QuickAddSheet.js";
@@ -224,33 +225,6 @@ function MorePlaceholder({ theme, onOpenAdd }: { theme: "light" | "dark"; onOpen
   );
 }
 
-function BudgetPlaceholder({
-  theme,
-  onOpenAdd,
-}: {
-  theme: "light" | "dark";
-  onOpenAdd: () => void;
-}) {
-  const status = useSyncStore((s) => s.status);
-  const pendingCount = useSyncStore((s) => s.pendingCount);
-
-  return (
-    <AppShell
-      title={ID_TEXT.nav.budget}
-      theme={theme}
-      syncStatus={status}
-      pendingCount={pendingCount}
-      onAddClick={onOpenAdd}
-    >
-      <EmptyState
-        message={ID_TEXT.common.exampleEmptyTitle}
-        actionLabel={ID_TEXT.common.exampleEmptyAction}
-        onAction={onOpenAdd}
-      />
-    </AppShell>
-  );
-}
-
 function AuthenticatedWorkspace({
   section,
 }: {
@@ -270,14 +244,30 @@ function AuthenticatedWorkspace({
   const [autoScanTrigger, setAutoScanTrigger] = useState<boolean>(false);
   const [editingTx, setEditingTx] = useState<LocalTransactionRow | null>(null);
   const [deletedTx, setDeletedTx] = useState<LocalTransactionRow | null>(null);
+  const [budgetAlertMsg, setBudgetAlertMsg] = useState<string | null>(null);
   const undoTimerRef = useRef<number | null>(null);
+  const budgetAlertTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (undoTimerRef.current !== null) {
         window.clearTimeout(undoTimerRef.current);
       }
+      if (budgetAlertTimerRef.current !== null) {
+        window.clearTimeout(budgetAlertTimerRef.current);
+      }
     };
+  }, []);
+
+  const handleBudgetAlert = useCallback((message: string) => {
+    setBudgetAlertMsg(message);
+    if (budgetAlertTimerRef.current !== null) {
+      window.clearTimeout(budgetAlertTimerRef.current);
+    }
+    budgetAlertTimerRef.current = window.setTimeout(() => {
+      setBudgetAlertMsg(null);
+      budgetAlertTimerRef.current = null;
+    }, 5500);
   }, []);
 
   const handleOpenAdd = useCallback(() => {
@@ -336,7 +326,7 @@ function AuthenticatedWorkspace({
       ) : section === "receipts" ? (
         <ReceiptsGalleryPage theme={theme} onOpenAddTx={handleOpenAdd} />
       ) : section === "budget" ? (
-        <BudgetPlaceholder theme={theme} onOpenAdd={handleOpenAdd} />
+        <BudgetsPage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
       ) : (
         <MorePlaceholder theme={theme} onOpenAdd={handleOpenAdd} />
       )}
@@ -349,6 +339,8 @@ function AuthenticatedWorkspace({
           categories={categories}
           receipts={receipts}
           ocrConsent={me?.settings.ocrConsent ?? "unset"}
+          periodMode={me?.settings.periodMode === "payday" && me.payday ? "payday" : "calendar"}
+          payday={me?.payday ?? null}
           autoScanTrigger={autoScanTrigger}
           onRefreshMe={refreshMe}
           getToken={getIdToken}
@@ -358,6 +350,7 @@ function AuthenticatedWorkspace({
             setAutoScanTrigger(false);
           }}
           onDeleted={handleDeleted}
+          onBudgetAlert={handleBudgetAlert}
         />
       ) : null}
 
@@ -368,6 +361,14 @@ function AuthenticatedWorkspace({
         onAction={handleUndoDelete}
         onDismiss={() => {
           setDeletedTx(null);
+        }}
+      />
+
+      <Toast
+        open={budgetAlertMsg !== null && deletedTx === null}
+        message={budgetAlertMsg ?? ""}
+        onDismiss={() => {
+          setBudgetAlertMsg(null);
         }}
       />
     </>

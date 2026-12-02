@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   ensureLocalDbOpen,
   localDb,
+  type LocalBudgetRow,
   type LocalCategoryRow,
   type LocalReceiptIndexRow,
   type LocalSummaryRow,
@@ -146,4 +147,21 @@ export function useLocalReceipts(userId: string | undefined): {
     [userId],
   );
   return { receipts: data, loading };
+}
+
+export function useLocalBudgets(userId: string | undefined): {
+  budgets: LocalBudgetRow[];
+  loading: boolean;
+} {
+  const { data, loading } = useDexieQuery<LocalBudgetRow[]>(
+    Boolean(userId),
+    [],
+    async () => {
+      if (!userId) return [];
+      const rows = await localDb.budgets.where("userId").equals(userId).toArray();
+      return rows.filter((b) => b.deleted === 0);
+    },
+    [userId],
+  );
+  return { budgets: data, loading };
 }

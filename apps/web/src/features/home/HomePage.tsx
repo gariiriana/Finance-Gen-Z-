@@ -1,8 +1,11 @@
 import {
+  computeBudgetRealization,
   computeRecapMetrics,
   formatCompactRupiah,
+  formatRupiah,
   formatShortDateId,
   formatWeekdayShortDateId,
+  getBudgetPeriodKey,
   getPeriodRange,
   getTodayWibDate,
   toLocalDateWib,
@@ -17,18 +20,21 @@ import {
   Button,
   EmptyState,
   MoneyText,
+  ProgressBar,
   StatusNotice,
 } from "../../components/ui/index.js";
 import { ID_TEXT } from "../../i18n/id.js";
 import type { LocalTransactionRow } from "../../sync/db.js";
 import { useSyncStore } from "../../sync/engine.js";
 import {
+  useLocalBudgets,
   useLocalCategories,
   useLocalReceipts,
   useLocalTransactions,
   useLocalWallets,
 } from "../../sync/useSyncData.js";
 import { useAuth } from "../auth/AuthProvider.js";
+import { parseBudgetPositions } from "../budgets/budgetThreshold.js";
 import { TransactionList } from "../transactions/TransactionList.js";
 
 export interface HomePageProps {
@@ -59,8 +65,9 @@ export function HomePage({ theme, onOpenAdd, onLongPressAdd, onEditTx }: HomePag
   const { me, signOut } = useAuth();
   const navigate = useNavigate();
   const userId = me?.id;
-  const periodMode: PeriodMode = me?.settings.periodMode === "payday" ? "payday" : "calendar";
   const payday = me?.payday ?? null;
+  const periodMode: PeriodMode =
+    me?.settings.periodMode === "payday" && payday ? "payday" : "calendar";
 
   const status = useSyncStore((s) => s.status);
   const pendingCount = useSyncStore((s) => s.pendingCount);
@@ -73,6 +80,7 @@ export function HomePage({ theme, onOpenAdd, onLongPressAdd, onEditTx }: HomePag
   const { categories } = useLocalCategories(userId);
   const { transactions } = useLocalTransactions(userId);
   const { receipts } = useLocalReceipts(userId);
+  const { budgets } = useLocalBudgets(userId);
 
   const expiringReceipts = useMemo(
     () => receipts.filter((r) => r.expiresAt <= expiryCutoff),
@@ -117,6 +125,24 @@ export function HomePage({ theme, onOpenAdd, onLongPressAdd, onEditTx }: HomePag
     () => computeRecapMetrics(recapInputs, [], periodRange),
     [recapInputs, periodRange],
   );
+
+  const activeBudgetKey = getBudgetPeriodKey(periodMode, periodRange.startDate);
+  const activeBudget = budgets.find((b) => b.period === activeBudgetKey && b.deleted === 0);
+  const activeBudgetRealization = useMemo(() => {
+    if (!activeBudget) return null;
+    const pos = parseBudgetPositions(activeBudget.pos);
+    if (pos.length === 0) return null;
+    const effectiveTotal =
+      activeBudget.basis === "income" ? periodMetrics.income : activeBudget.totalAmount;
+    return computeBudgetRealization({
+      totalAmount: effectiveTotal,
+      positions: pos,
+      transactions,
+      startDate: periodRange.startDate,
+      endDate: periodRange.endDate,
+      expenseCategories: categories.filter((c) => c.kind === "expense"),
+    });
+  }, [activeBudget, periodMetrics.income, transactions, periodRange, categories]);
 
   const recentTxs = transactions.slice(0, 5);
   const todayAmount =
@@ -280,6 +306,90 @@ export function HomePage({ theme, onOpenAdd, onLongPressAdd, onEditTx }: HomePag
             </Link>
           </div>
         </div>
+
+        {/* Jatah periode ini (PRD §10.5) */}
+        <section
+          style={{
+            padding: "16px",
+            borderRadius: "var(--radius)",
+            border: "1px solid var(--border)",
+            backgroundColor: "var(--surface)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "10px",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "8px",
+            }}
+          >
+            <h2 style={{ margin: 0, fontSize: "var(--text-base)", fontWeight: 600 }}>
+              {ID_TEXT.budgets.homeCardTitle(periodRange.label)}
+            </h2>
+            <Link
+              to="/anggaran"
+              style={{
+                fontSize: "var(--text-sm)",
+                fontWeight: 600,
+                color: "var(--brand)",
+                textDecoration: "none",
+                minHeight: "var(--touch-min)",
+                display: "inline-flex",
+                alignItems: "center",
+              }}
+            >
+              {activeBudgetRealization
+                ? ID_TEXT.budgets.homeOpenAction
+                : ID_TEXT.budgets.homeSetupAction}
+            </Link>
+          </div>
+
+          {activeBudgetRealization ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              {activeBudgetRealization.positions.slice(0, 3).map((pos) => (
+                <div key={pos.id} style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                  <ProgressBar
+                    label={pos.name}
+                    allocated={pos.allocatedAmount}
+                    spent={pos.spentAmount}
+                  />
+                  <div
+                    className="tabular-nums"
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      fontSize: "var(--text-xs)",
+                      color:
+                        pos.status === "danger"
+                          ? "var(--danger)"
+                          : pos.status === "warn"
+                            ? "var(--warn)"
+                            : "var(--text-2)",
+                    }}
+                  >
+                    <span>
+                      {formatRupiah(pos.spentAmount)} / {formatRupiah(pos.allocatedAmount)} (
+                      {String(pos.percent)}%)
+                    </span>
+                    <span>
+                      {pos.remainingAmount >= 0
+                        ? ID_TEXT.budgets.remainingLabel(formatRupiah(pos.remainingAmount))
+                        : ID_TEXT.budgets.overByLabel(formatRupiah(Math.abs(pos.remainingAmount)))}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <span style={{ fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
+              Bagi uangmu ke beberapa pos agar jatah belanja lebih terkendali.
+            </span>
+          )}
+        </section>
 
         <section style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           <div

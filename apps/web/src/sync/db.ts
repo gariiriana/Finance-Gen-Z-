@@ -1,3 +1,4 @@
+import type { SyncEntity } from "@fgzm/shared";
 import Dexie, { type EntityTable } from "dexie";
 
 export interface LocalMetaRow {
@@ -7,7 +8,7 @@ export interface LocalMetaRow {
 
 export interface LocalOutboxRow {
   mutationId: string;
-  entity: "wallet" | "category" | "transaction";
+  entity: SyncEntity;
   op: "upsert" | "delete";
   id: string;
   payload: string;

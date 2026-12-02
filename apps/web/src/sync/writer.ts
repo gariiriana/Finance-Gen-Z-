@@ -1,4 +1,5 @@
 import {
+  BudgetPayloadSchema,
   CategoryPayloadSchema,
   TransactionPayloadSchema,
   WalletPayloadSchema,
@@ -10,6 +11,7 @@ import {
   createUlid,
   toLocalDateWib,
   toMonthKey,
+  type BudgetPayload,
   type CategoryPayload,
   type LedgerTransaction,
   type SummaryState,
@@ -19,6 +21,7 @@ import {
 import {
   ensureLocalDbOpen,
   localDb,
+  type LocalBudgetRow,
   type LocalSummaryRow,
   type LocalTransactionRow,
   type LocalWalletRow,
@@ -495,4 +498,65 @@ export async function restoreTransactionLocal(
     source,
     recurringId: snapshot.recurringId,
   });
+}
+
+export async function upsertBudgetLocal(
+  userId: string,
+  input: BudgetPayload,
+): Promise<LocalBudgetRow> {
+  await ensureLocalDbOpen();
+  const payload: BudgetPayload = BudgetPayloadSchema.parse(input);
+  assertIntegerRupiah(payload.totalAmount, "Total dana bagi dana");
+  const now = Date.now();
+  const existing = await localDb.budgets.get([userId, payload.period]);
+
+  const row: LocalBudgetRow = {
+    userId,
+    period: payload.period,
+    totalAmount: payload.totalAmount,
+    basis: payload.basis,
+    pos: JSON.stringify(payload.pos),
+    copiedFrom: payload.copiedFrom ?? null,
+    updatedSeq: existing?.updatedSeq ?? 0,
+    deleted: 0,
+    updatedAt: now,
+  };
+
+  await localDb.transaction("rw", [localDb.budgets, localDb.outbox], async () => {
+    await localDb.budgets.put(row);
+    await localDb.outbox.put({
+      mutationId: createUlid(),
+      entity: "budget",
+      op: "upsert",
+      id: payload.period,
+      payload: JSON.stringify(payload),
+      clientTs: now,
+    });
+  });
+
+  await notifyLocalWrite();
+  return row;
+}
+
+export async function deleteBudgetLocal(userId: string, period: string): Promise<void> {
+  await ensureLocalDbOpen();
+  const existing = await localDb.budgets.get([userId, period]);
+  if (!existing) return;
+  const now = Date.now();
+  await localDb.transaction("rw", [localDb.budgets, localDb.outbox], async () => {
+    await localDb.budgets.put({
+      ...existing,
+      deleted: 1,
+      updatedAt: now,
+    });
+    await localDb.outbox.put({
+      mutationId: createUlid(),
+      entity: "budget",
+      op: "delete",
+      id: period,
+      payload: "{}",
+      clientTs: now,
+    });
+  });
+  await notifyLocalWrite();
 }
