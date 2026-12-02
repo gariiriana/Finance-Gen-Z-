@@ -1,15 +1,19 @@
 import type { MeResponse } from "@fgzm/shared";
 import {
+  EmailAuthProvider,
   GoogleAuthProvider,
   OAuthProvider,
   createUserWithEmailAndPassword,
   getRedirectResult,
   linkWithCredential,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
   signOut as firebaseSignOut,
+  updatePassword,
   type AuthCredential,
   type User,
 } from "firebase/auth";
@@ -44,6 +48,10 @@ export interface AuthContextValue {
   signInApple: () => Promise<void>;
   signOut: () => Promise<void>;
   retryBootstrap: () => Promise<void>;
+  sendVerificationEmail: () => Promise<void>;
+  reloadVerification: () => Promise<MeResponse | null>;
+  changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
+  hasPasswordProvider: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -218,6 +226,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPendingEmail(null);
   }, []);
 
+  const sendVerificationEmailAction = useCallback(async (): Promise<void> => {
+    const current = auth.currentUser ?? firebaseUser;
+    if (!current) {
+      throw new Error("Pengguna belum masuk.");
+    }
+    await sendEmailVerification(current, {
+      url: `${window.location.origin}/auth/aksi`,
+    });
+  }, [firebaseUser]);
+
+  const reloadVerification = useCallback(async (): Promise<MeResponse | null> => {
+    const current = auth.currentUser ?? firebaseUser;
+    if (!current) return null;
+    await current.reload();
+    const res = await apiFetch<{ user: MeResponse }>("/api/me", () => current.getIdToken(true));
+    setMe(res.user);
+    return res.user;
+  }, [firebaseUser]);
+
+  const changePassword = useCallback(
+    async (oldPassword: string, newPassword: string): Promise<void> => {
+      const current = auth.currentUser ?? firebaseUser;
+      if (!current || !current.email) {
+        throw new Error("Pengguna belum masuk.");
+      }
+      const cred = EmailAuthProvider.credential(current.email, oldPassword);
+      await reauthenticateWithCredential(current, cred);
+      await updatePassword(current, newPassword);
+    },
+    [firebaseUser],
+  );
+
+  const hasPasswordProvider = Boolean(
+    firebaseUser?.providerData.some((p) => p.providerId === "password"),
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       firebaseUser,
@@ -235,6 +279,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInApple,
       signOut,
       retryBootstrap,
+      sendVerificationEmail: sendVerificationEmailAction,
+      reloadVerification,
+      changePassword,
+      hasPasswordProvider,
     }),
     [
       firebaseUser,
@@ -252,6 +300,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInApple,
       signOut,
       retryBootstrap,
+      sendVerificationEmailAction,
+      reloadVerification,
+      changePassword,
+      hasPasswordProvider,
     ],
   );
 

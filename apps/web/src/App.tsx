@@ -1,7 +1,6 @@
-import { Paperclip, Wallet } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { BrowserRouter, Link, Navigate, Route, Routes, useSearchParams } from "react-router";
-import { AppShell, Skeleton, StatusNotice, Toast } from "./components/ui/index.js";
+import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from "react-router";
+import { Skeleton, StatusNotice, Toast, Button } from "./components/ui/index.js";
 import { AuthActionPage } from "./features/auth/AuthActionPage.js";
 import { AuthLayout } from "./features/auth/AuthLayout.js";
 import { AuthProvider, useAuth } from "./features/auth/AuthProvider.js";
@@ -11,14 +10,15 @@ import { RegisterPage } from "./features/auth/RegisterPage.js";
 import { DevUiPage } from "./features/dev/DevUiPage.js";
 import { BudgetsPage } from "./features/budgets/BudgetsPage.js";
 import { HomePage } from "./features/home/HomePage.js";
+import { MorePage } from "./features/more/MorePage.js";
 import { OnboardingPage } from "./features/onboarding/OnboardingPage.js";
+import { ProfilePage } from "./features/profile/ProfilePage.js";
 import { QuickAddSheet } from "./features/transactions/QuickAddSheet.js";
 import { RecordsPage } from "./features/transactions/RecordsPage.js";
 import { ReceiptsGalleryPage } from "./features/receipts/ReceiptsGalleryPage.js";
 import { WalletsPage } from "./features/wallets/WalletsPage.js";
 import { ID_TEXT } from "./i18n/id.js";
 import type { LocalGoalRow, LocalTransactionRow } from "./sync/db.js";
-import { useSyncStore } from "./sync/engine.js";
 import {
   useLocalCategories,
   useLocalGoals,
@@ -27,7 +27,6 @@ import {
 } from "./sync/useSyncData.js";
 import { useSyncLifecycle } from "./sync/useSyncLifecycle.js";
 import { restoreTransactionLocal } from "./sync/writer.js";
-import { Button } from "./components/ui/index.js";
 
 function useResolvedTheme(setting: "light" | "dark" | "system" | undefined): "light" | "dark" {
   const [searchParams] = useSearchParams();
@@ -155,85 +154,10 @@ function RedirectIfAuthenticated({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function MorePlaceholder({ theme, onOpenAdd }: { theme: "light" | "dark"; onOpenAdd: () => void }) {
-  const status = useSyncStore((s) => s.status);
-  const pendingCount = useSyncStore((s) => s.pendingCount);
-
-  return (
-    <AppShell
-      title={ID_TEXT.nav.more}
-      theme={theme}
-      syncStatus={status}
-      pendingCount={pendingCount}
-      onAddClick={onOpenAdd}
-    >
-      <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-        <Link
-          to="/dompet"
-          style={{
-            minHeight: "var(--touch-min)",
-            padding: "12px 14px",
-            borderRadius: "var(--radius)",
-            border: "1px solid var(--border)",
-            backgroundColor: "var(--surface)",
-            color: "var(--text)",
-            textDecoration: "none",
-            fontWeight: 600,
-            display: "flex",
-            alignItems: "center",
-            gap: "10px",
-          }}
-        >
-          <Wallet size={18} strokeWidth={1.75} aria-hidden="true" />
-          <span>{ID_TEXT.wallets.pageTitle}</span>
-        </Link>
-
-        <Link
-          to="/struk"
-          style={{
-            minHeight: "var(--touch-min)",
-            padding: "12px 14px",
-            borderRadius: "var(--radius)",
-            border: "1px solid var(--border)",
-            backgroundColor: "var(--surface)",
-            color: "var(--text)",
-            textDecoration: "none",
-            fontWeight: 600,
-            display: "flex",
-            alignItems: "center",
-            gap: "10px",
-          }}
-        >
-          <Paperclip size={18} strokeWidth={1.75} aria-hidden="true" />
-          <span>{ID_TEXT.receipts.pageTitle}</span>
-        </Link>
-
-        <Link
-          to="/dev/ui"
-          style={{
-            minHeight: "var(--touch-min)",
-            padding: "12px 14px",
-            borderRadius: "var(--radius)",
-            border: "1px solid var(--border)",
-            backgroundColor: "var(--surface)",
-            color: "var(--brand)",
-            textDecoration: "none",
-            fontWeight: 600,
-            display: "flex",
-            alignItems: "center",
-          }}
-        >
-          {ID_TEXT.devUi.openDesignPreviewLink}
-        </Link>
-      </div>
-    </AppShell>
-  );
-}
-
 function AuthenticatedWorkspace({
   section,
 }: {
-  section: "home" | "records" | "wallets" | "receipts" | "budget" | "more";
+  section: "home" | "records" | "wallets" | "receipts" | "budget" | "profile" | "more";
 }) {
   useSyncLifecycle();
 
@@ -352,8 +276,10 @@ function AuthenticatedWorkspace({
           onLongPressAdd={handleLongPressAdd}
           onDepositGoal={handleDepositGoal}
         />
+      ) : section === "profile" ? (
+        <ProfilePage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
       ) : (
-        <MorePlaceholder theme={theme} onOpenAdd={handleOpenAdd} />
+        <MorePage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
       )}
 
       {userId ? (
@@ -469,6 +395,14 @@ export function AppRoutes() {
         element={
           <RequireAuth>
             <AuthenticatedWorkspace section="budget" />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/profil"
+        element={
+          <RequireAuth>
+            <AuthenticatedWorkspace section="profile" />
           </RequireAuth>
         }
       />

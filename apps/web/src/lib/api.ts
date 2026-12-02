@@ -41,3 +41,17 @@ export async function apiFetch<T>(
 
   return payload as T;
 }
+
+export async function apiFetchRaw(
+  path: string,
+  getToken: () => Promise<string>,
+  init?: RequestInit,
+): Promise<Response> {
+  const token = await getToken();
+  const headers = new Headers(init?.headers);
+  headers.set("Authorization", `Bearer ${token}`);
+  return fetch(path, {
+    ...init,
+    headers,
+  });
+}
