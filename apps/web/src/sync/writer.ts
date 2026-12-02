@@ -1,6 +1,8 @@
 import {
   BudgetPayloadSchema,
   CategoryPayloadSchema,
+  GoalPayloadSchema,
+  RecurringPayloadSchema,
   TransactionPayloadSchema,
   WalletPayloadSchema,
   applyTxToSummary,
@@ -9,11 +11,14 @@ import {
   computeTxWalletDeltas,
   createEmptySummary,
   createUlid,
+  resolveInitialRecurringRunDate,
   toLocalDateWib,
   toMonthKey,
   type BudgetPayload,
   type CategoryPayload,
+  type GoalPayload,
   type LedgerTransaction,
+  type RecurringPayload,
   type SummaryState,
   type TransactionPayload,
   type WalletPayload,
@@ -22,6 +27,8 @@ import {
   ensureLocalDbOpen,
   localDb,
   type LocalBudgetRow,
+  type LocalGoalRow,
+  type LocalRecurringRow,
   type LocalSummaryRow,
   type LocalTransactionRow,
   type LocalWalletRow,
@@ -554,6 +561,135 @@ export async function deleteBudgetLocal(userId: string, period: string): Promise
       entity: "budget",
       op: "delete",
       id: period,
+      payload: "{}",
+      clientTs: now,
+    });
+  });
+  await notifyLocalWrite();
+}
+
+export async function upsertGoalLocal(
+  userId: string,
+  input: Omit<GoalPayload, "id"> & { id?: string },
+): Promise<LocalGoalRow> {
+  await ensureLocalDbOpen();
+  const payload: GoalPayload = GoalPayloadSchema.parse({
+    ...input,
+    id: input.id ?? createUlid(),
+  });
+  assertIntegerRupiah(payload.targetAmount, "Target tabungan");
+
+  const existing = await localDb.goals.get(payload.id);
+  const now = Date.now();
+
+  const row: LocalGoalRow = {
+    id: payload.id,
+    userId,
+    name: payload.name,
+    targetAmount: payload.targetAmount,
+    savedAmount: existing?.savedAmount ?? 0,
+    deadline: payload.deadline ?? null,
+    walletId: payload.walletId ?? null,
+    color: payload.color,
+    archived: payload.archived ? 1 : 0,
+    updatedSeq: existing?.updatedSeq ?? 0,
+    deleted: 0,
+    updatedAt: now,
+  };
+
+  await localDb.transaction("rw", [localDb.goals, localDb.outbox], async () => {
+    await localDb.goals.put(row);
+    await localDb.outbox.put({
+      mutationId: createUlid(),
+      entity: "goal",
+      op: "upsert",
+      id: payload.id,
+      payload: JSON.stringify(payload),
+      clientTs: now,
+    });
+  });
+
+  await notifyLocalWrite();
+  return row;
+}
+
+export async function deleteGoalLocal(userId: string, goalId: string): Promise<void> {
+  await ensureLocalDbOpen();
+  const existing = await localDb.goals.get(goalId);
+  if (!existing || existing.userId !== userId) return;
+  const now = Date.now();
+  await localDb.transaction("rw", [localDb.goals, localDb.outbox], async () => {
+    await localDb.goals.put({ ...existing, deleted: 1, updatedAt: now });
+    await localDb.outbox.put({
+      mutationId: createUlid(),
+      entity: "goal",
+      op: "delete",
+      id: goalId,
+      payload: "{}",
+      clientTs: now,
+    });
+  });
+  await notifyLocalWrite();
+}
+
+export async function upsertRecurringLocal(
+  userId: string,
+  input: Omit<RecurringPayload, "id" | "nextRunDate"> & { id?: string; nextRunDate?: string },
+): Promise<LocalRecurringRow> {
+  await ensureLocalDbOpen();
+  const nextRun = input.nextRunDate ?? resolveInitialRecurringRunDate(input.startDate, input.rule);
+  const payload: RecurringPayload = RecurringPayloadSchema.parse({
+    ...input,
+    id: input.id ?? createUlid(),
+    nextRunDate: nextRun,
+  });
+
+  const existing = await localDb.recurring.get(payload.id);
+  const now = Date.now();
+
+  const row: LocalRecurringRow = {
+    id: payload.id,
+    userId,
+    template: JSON.stringify(payload.template),
+    rule: JSON.stringify(payload.rule),
+    startDate: payload.startDate,
+    endDate: payload.endDate ?? null,
+    nextRunDate: payload.nextRunDate,
+    active: payload.active ? 1 : 0,
+    lastRunDate: existing?.lastRunDate ?? null,
+    updatedSeq: existing?.updatedSeq ?? 0,
+    deleted: 0,
+    updatedAt: now,
+  };
+
+  await localDb.transaction("rw", [localDb.recurring, localDb.outbox], async () => {
+    await localDb.recurring.put(row);
+    await localDb.outbox.put({
+      mutationId: createUlid(),
+      entity: "recurring",
+      op: "upsert",
+      id: payload.id,
+      payload: JSON.stringify(payload),
+      clientTs: now,
+    });
+  });
+
+  await notifyLocalWrite();
+  return row;
+}
+
+export async function deleteRecurringLocal(userId: string, recId: string): Promise<void> {
+  await ensureLocalDbOpen();
+  const existing = await localDb.recurring.get(recId);
+  if (!existing || existing.userId !== userId) return;
+  const now = Date.now();
+  await localDb.transaction("rw", [localDb.recurring, localDb.outbox], async () => {
+    await localDb.recurring.put({ ...existing, deleted: 1, active: 0, updatedAt: now });
+    await localDb.outbox.put({
+      mutationId: createUlid(),
+      entity: "recurring",
+      op: "delete",
+      id: recId,
       payload: "{}",
       clientTs: now,
     });

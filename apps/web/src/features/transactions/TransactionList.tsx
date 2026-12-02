@@ -94,15 +94,39 @@ export function TransactionList({
               <div style={{ minWidth: 0 }}>
                 <div
                   style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px",
                     fontSize: "var(--text-base)",
                     fontWeight: 500,
                     color: "var(--text)",
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
+                    minWidth: 0,
                   }}
                 >
-                  {title}
+                  <span
+                    style={{
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {title}
+                  </span>
+                  {tx.source === "recurring" ? (
+                    <span
+                      style={{
+                        fontSize: "11px",
+                        fontWeight: 600,
+                        padding: "1px 6px",
+                        borderRadius: "var(--radius-sm)",
+                        backgroundColor: "var(--surface-2)",
+                        color: "var(--text-2)",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {ID_TEXT.tx.autoBadge}
+                    </span>
+                  ) : null}
                 </div>
                 <div
                   style={{

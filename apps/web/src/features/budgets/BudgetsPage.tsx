@@ -35,21 +35,32 @@ import {
 } from "../../components/ui/index.js";
 import { ID_TEXT } from "../../i18n/id.js";
 import { apiFetch } from "../../lib/api.js";
-import type { LocalBudgetRow, LocalCategoryRow, LocalTransactionRow } from "../../sync/db.js";
+import type {
+  LocalBudgetRow,
+  LocalCategoryRow,
+  LocalGoalRow,
+  LocalTransactionRow,
+} from "../../sync/db.js";
 import { ensureMonthsLoaded, useSyncStore } from "../../sync/engine.js";
 import {
   useLocalBudgets,
   useLocalCategories,
+  useLocalGoals,
+  useLocalRecurring,
   useLocalTransactions,
+  useLocalWallets,
 } from "../../sync/useSyncData.js";
 import { upsertBudgetLocal } from "../../sync/writer.js";
 import { useAuth } from "../auth/AuthProvider.js";
+import { GoalsTab } from "./GoalsTab.js";
+import { RecurringTab } from "./RecurringTab.js";
 import { parseBudgetPositions } from "./budgetThreshold.js";
 
 export interface BudgetsPageProps {
   theme: "light" | "dark";
   onOpenAdd: () => void;
   onLongPressAdd?: () => void;
+  onDepositGoal?: (goal: LocalGoalRow) => void;
 }
 
 function toRecapInput(row: LocalTransactionRow): RecapTxInput {
@@ -78,6 +89,7 @@ function BudgetPeriodEditor({
   savedBudget,
   prevSavedBudget,
   expenseCategories,
+  goals,
   periodTransactions,
   rangeStartDate,
   rangeEndDate,
@@ -92,6 +104,7 @@ function BudgetPeriodEditor({
   savedBudget: LocalBudgetRow | undefined;
   prevSavedBudget: LocalBudgetRow | undefined;
   expenseCategories: LocalCategoryRow[];
+  goals: LocalGoalRow[];
   periodTransactions: LocalTransactionRow[];
   rangeStartDate: string;
   rangeEndDate: string;
@@ -275,6 +288,13 @@ function BudgetPeriodEditor({
 
   function handleSplitRemaining(): void {
     setPositions((prev) => splitRemainingBpEvenly(prev));
+    setFeedback(null);
+  }
+
+  function handleUpdatePosGoal(posId: string, goalId: string): void {
+    setPositions((prev) =>
+      prev.map((p) => (p.id === posId ? { ...p, goalId: goalId ? goalId : null } : p)),
+    );
     setFeedback(null);
   }
 
@@ -577,6 +597,37 @@ function BudgetPeriodEditor({
                 </div>
               </div>
 
+              {goals.length > 0 ? (
+                <label style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                  <span style={{ fontSize: "var(--text-xs)", color: "var(--text-2)" }}>
+                    {ID_TEXT.tx.goalLabel}
+                  </span>
+                  <select
+                    aria-label={`${ID_TEXT.tx.goalLabel} ${pos.name}`}
+                    value={pos.goalId ?? ""}
+                    onChange={(e) => {
+                      handleUpdatePosGoal(pos.id, e.target.value);
+                    }}
+                    style={{
+                      minHeight: "var(--touch-min)",
+                      padding: "0 10px",
+                      borderRadius: "var(--radius)",
+                      border: "1px solid var(--border)",
+                      backgroundColor: "var(--bg)",
+                      color: "var(--text)",
+                      fontSize: "var(--text-sm)",
+                    }}
+                  >
+                    <option value="">{ID_TEXT.tx.noGoalOption}</option>
+                    {goals.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+
               {/* Realization meter */}
               {realRow ? (
                 <div
@@ -754,12 +805,13 @@ function BudgetPeriodEditor({
   );
 }
 
-export function BudgetsPage({ theme, onOpenAdd, onLongPressAdd }: BudgetsPageProps) {
+export function BudgetsPage({ theme, onOpenAdd, onLongPressAdd, onDepositGoal }: BudgetsPageProps) {
   const { me, getIdToken, refreshMe } = useAuth();
   const userId = me?.id;
   const status = useSyncStore((s) => s.status);
   const pendingCount = useSyncStore((s) => s.pendingCount);
 
+  const [activeTab, setActiveTab] = useState<"budget" | "goals" | "recurring">("budget");
   const [anchorDate, setAnchorDate] = useState<string>(() => getTodayWibDate());
   const [paydayDraft, setPaydayDraft] = useState<string>(() => String(me?.payday ?? 25));
   const [updatingMode, setUpdatingMode] = useState<boolean>(false);
@@ -771,9 +823,12 @@ export function BudgetsPage({ theme, onOpenAdd, onLongPressAdd }: BudgetsPagePro
   const activeMode: PeriodMode =
     me?.settings.periodMode === "payday" && payday ? "payday" : "calendar";
 
+  const { wallets } = useLocalWallets(userId, false);
   const { categories, loading: categoriesLoading } = useLocalCategories(userId);
   const { transactions } = useLocalTransactions(userId);
   const { budgets, loading: budgetsLoading } = useLocalBudgets(userId);
+  const { goals } = useLocalGoals(userId, false);
+  const { recurringList } = useLocalRecurring(userId);
 
   const expenseCategories = useMemo(
     () => categories.filter((c) => c.kind === "expense"),
@@ -859,138 +914,213 @@ export function BudgetsPage({ theme, onOpenAdd, onLongPressAdd }: BudgetsPagePro
       {...(onLongPressAdd ? { onAddLongPress: onLongPressAdd } : {})}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-        {/* Period Header + Navigator + Calendar/Payday mode switcher */}
-        <section
+        <div
+          role="tablist"
+          aria-label="Menu perencanaan anggaran"
           style={{
-            padding: "14px 16px",
+            display: "grid",
+            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+            gap: "6px",
+            padding: "4px",
             borderRadius: "var(--radius)",
             border: "1px solid var(--border)",
             backgroundColor: "var(--surface)",
-            display: "flex",
-            flexDirection: "column",
-            gap: "12px",
           }}
         >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "8px",
-            }}
-          >
-            <Button
-              variant="secondary"
-              aria-label="Periode sebelumnya"
-              icon={<ChevronLeft size={16} strokeWidth={1.75} aria-hidden="true" />}
-              onClick={() => {
-                setFeedback(null);
-                setAnchorDate(shiftPeriodAnchor(range, "monthly", activeMode, payday, -1));
-              }}
-            >
-              Prev
-            </Button>
-
-            <h1
-              style={{
-                margin: 0,
-                fontSize: "var(--text-base)",
-                fontWeight: 700,
-                textAlign: "center",
-              }}
-            >
-              {ID_TEXT.budgets.headingPrefix} · {range.label}
-            </h1>
-
-            <Button
-              variant="secondary"
-              aria-label="Periode berikutnya"
-              icon={<ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />}
-              onClick={() => {
-                setFeedback(null);
-                setAnchorDate(shiftPeriodAnchor(range, "monthly", activeMode, payday, 1));
-              }}
-            >
-              Next
-            </Button>
-          </div>
-
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" }}>
-            <Button
-              variant={activeMode === "calendar" ? "primary" : "secondary"}
-              disabled={updatingMode}
-              onClick={() => {
-                void switchMode("calendar");
-              }}
-            >
-              {ID_TEXT.budgets.calendarMode}
-            </Button>
-
-            {payday ? (
-              <Button
-                variant={activeMode === "payday" ? "primary" : "secondary"}
-                disabled={updatingMode}
+          {(
+            [
+              { id: "budget", label: ID_TEXT.budgets.pageTitle },
+              { id: "goals", label: ID_TEXT.goals.tabLabel },
+              { id: "recurring", label: ID_TEXT.recurring.tabLabel },
+            ] as const
+          ).map((tab) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
                 onClick={() => {
-                  void switchMode("payday");
+                  setActiveTab(tab.id);
+                }}
+                style={{
+                  minHeight: "var(--touch-min)",
+                  padding: "0 8px",
+                  borderRadius: "var(--radius-sm)",
+                  border: 0,
+                  backgroundColor: selected ? "var(--brand)" : "transparent",
+                  color: selected ? "var(--on-brand)" : "var(--text)",
+                  fontSize: "var(--text-sm)",
+                  fontWeight: 600,
+                  cursor: "pointer",
                 }}
               >
-                {ID_TEXT.budgets.paydayMode(payday)}
-              </Button>
-            ) : (
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                <input
-                  type="number"
-                  aria-label={ID_TEXT.budgets.setPaydayLabel}
-                  min={1}
-                  max={31}
-                  value={paydayDraft}
-                  onChange={(e) => {
-                    setPaydayDraft(e.target.value);
-                  }}
-                  style={{
-                    width: "72px",
-                    minHeight: "var(--touch-min)",
-                    padding: "0 8px",
-                    borderRadius: "var(--radius)",
-                    border: "1px solid var(--border)",
-                    backgroundColor: "var(--bg)",
-                    color: "var(--text)",
-                    textAlign: "center",
-                  }}
-                />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {activeTab === "goals" && userId ? (
+          <GoalsTab
+            userId={userId}
+            goals={goals}
+            wallets={wallets}
+            onDepositGoal={(goal) => {
+              if (onDepositGoal) {
+                onDepositGoal(goal);
+              } else {
+                onOpenAdd();
+              }
+            }}
+          />
+        ) : activeTab === "recurring" && userId ? (
+          <RecurringTab
+            userId={userId}
+            recurringList={recurringList}
+            wallets={wallets}
+            categories={categories}
+          />
+        ) : (
+          <>
+            {/* Period Header + Navigator + Calendar/Payday mode switcher */}
+            <section
+              style={{
+                padding: "14px 16px",
+                borderRadius: "var(--radius)",
+                border: "1px solid var(--border)",
+                backgroundColor: "var(--surface)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "12px",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "8px",
+                }}
+              >
                 <Button
                   variant="secondary"
-                  disabled={updatingMode}
+                  aria-label="Periode sebelumnya"
+                  icon={<ChevronLeft size={16} strokeWidth={1.75} aria-hidden="true" />}
                   onClick={() => {
-                    void savePaydayAndEnable();
+                    setFeedback(null);
+                    setAnchorDate(shiftPeriodAnchor(range, "monthly", activeMode, payday, -1));
                   }}
                 >
-                  {ID_TEXT.budgets.savePaydayButton}
+                  Prev
+                </Button>
+
+                <h1
+                  style={{
+                    margin: 0,
+                    fontSize: "var(--text-base)",
+                    fontWeight: 700,
+                    textAlign: "center",
+                  }}
+                >
+                  {ID_TEXT.budgets.headingPrefix} · {range.label}
+                </h1>
+
+                <Button
+                  variant="secondary"
+                  aria-label="Periode berikutnya"
+                  icon={<ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />}
+                  onClick={() => {
+                    setFeedback(null);
+                    setAnchorDate(shiftPeriodAnchor(range, "monthly", activeMode, payday, 1));
+                  }}
+                >
+                  Next
                 </Button>
               </div>
-            )}
-          </div>
-        </section>
 
-        {!userId || categoriesLoading || budgetsLoading ? (
-          <Skeleton rows={4} />
-        ) : (
-          <BudgetPeriodEditor
-            key={`${periodKey}:${savedBudget ? String(savedBudget.updatedAt) : "none"}:${String(expenseCategories.length)}`}
-            userId={userId}
-            periodKey={periodKey}
-            prevPeriodKey={prevPeriodKey}
-            prevPeriodLabel={prevRange.label}
-            periodIncome={periodMetrics.income}
-            savedBudget={savedBudget}
-            prevSavedBudget={prevSavedBudget}
-            expenseCategories={expenseCategories}
-            periodTransactions={transactions}
-            rangeStartDate={range.startDate}
-            rangeEndDate={range.endDate}
-            feedback={feedback}
-            onFeedback={setFeedback}
-          />
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" }}>
+                <Button
+                  variant={activeMode === "calendar" ? "primary" : "secondary"}
+                  disabled={updatingMode}
+                  onClick={() => {
+                    void switchMode("calendar");
+                  }}
+                >
+                  {ID_TEXT.budgets.calendarMode}
+                </Button>
+
+                {payday ? (
+                  <Button
+                    variant={activeMode === "payday" ? "primary" : "secondary"}
+                    disabled={updatingMode}
+                    onClick={() => {
+                      void switchMode("payday");
+                    }}
+                  >
+                    {ID_TEXT.budgets.paydayMode(payday)}
+                  </Button>
+                ) : (
+                  <div
+                    style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}
+                  >
+                    <input
+                      type="number"
+                      aria-label={ID_TEXT.budgets.setPaydayLabel}
+                      min={1}
+                      max={31}
+                      value={paydayDraft}
+                      onChange={(e) => {
+                        setPaydayDraft(e.target.value);
+                      }}
+                      style={{
+                        width: "72px",
+                        minHeight: "var(--touch-min)",
+                        padding: "0 8px",
+                        borderRadius: "var(--radius)",
+                        border: "1px solid var(--border)",
+                        backgroundColor: "var(--bg)",
+                        color: "var(--text)",
+                        textAlign: "center",
+                      }}
+                    />
+                    <Button
+                      variant="secondary"
+                      disabled={updatingMode}
+                      onClick={() => {
+                        void savePaydayAndEnable();
+                      }}
+                    >
+                      {ID_TEXT.budgets.savePaydayButton}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {!userId || categoriesLoading || budgetsLoading ? (
+              <Skeleton rows={4} />
+            ) : (
+              <BudgetPeriodEditor
+                key={`${periodKey}:${savedBudget ? String(savedBudget.updatedAt) : "none"}:${String(expenseCategories.length)}`}
+                userId={userId}
+                periodKey={periodKey}
+                prevPeriodKey={prevPeriodKey}
+                prevPeriodLabel={prevRange.label}
+                periodIncome={periodMetrics.income}
+                savedBudget={savedBudget}
+                prevSavedBudget={prevSavedBudget}
+                expenseCategories={expenseCategories}
+                goals={goals}
+                periodTransactions={transactions}
+                rangeStartDate={range.startDate}
+                rangeEndDate={range.endDate}
+                feedback={feedback}
+                onFeedback={setFeedback}
+              />
+            )}
+          </>
         )}
       </div>
     </AppShell>

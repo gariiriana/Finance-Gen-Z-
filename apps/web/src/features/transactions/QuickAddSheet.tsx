@@ -24,6 +24,7 @@ import { ApiError, apiFetch } from "../../lib/api.js";
 import {
   localDb,
   type LocalCategoryRow,
+  type LocalGoalRow,
   type LocalReceiptIndexRow,
   type LocalTransactionRow,
   type LocalWalletRow,
@@ -50,11 +51,13 @@ export interface QuickAddSheetProps {
   userId: string;
   wallets: LocalWalletRow[];
   categories: LocalCategoryRow[];
+  goals?: LocalGoalRow[];
   receipts: LocalReceiptIndexRow[];
   ocrConsent: "unset" | "granted" | "local-only";
   periodMode?: PeriodMode;
   payday?: number | null;
   autoScanTrigger?: boolean;
+  prefillGoal?: { goalId: string; walletId: string | null } | null;
   onRefreshMe: () => Promise<unknown>;
   getToken: () => Promise<string>;
   editingTx?: LocalTransactionRow | null;
@@ -117,11 +120,13 @@ function QuickAddSheetBody({
   userId,
   wallets,
   categories,
+  goals = [],
   receipts,
   ocrConsent,
   periodMode = "calendar",
   payday = null,
   autoScanTrigger,
+  prefillGoal = null,
   onRefreshMe,
   getToken,
   editingTx,
@@ -133,11 +138,24 @@ function QuickAddSheetBody({
   const firstWalletId = wallets[0]?.id ?? "";
   const secondWalletId = wallets[1]?.id ?? firstWalletId;
 
-  const initialType: TxType = editingTx?.type ?? "expense";
+  const initialType: TxType =
+    editingTx?.type ??
+    (prefillGoal
+      ? wallets.length >= 2 && prefillGoal.walletId
+        ? "transfer"
+        : "income"
+      : "expense");
   const [txType, setTxType] = useState<TxType>(initialType);
   const [amount, setAmount] = useState<number>(editingTx?.amount ?? 0);
   const [walletId, setWalletId] = useState<string>(() => {
     if (editingTx) return editingTx.walletId;
+    if (prefillGoal && initialType === "transfer") {
+      const other = wallets.find((w) => w.id !== prefillGoal.walletId);
+      if (other) return other.id;
+    }
+    if (prefillGoal?.walletId && initialType === "income") {
+      return prefillGoal.walletId;
+    }
     if (lastSel.walletId && wallets.some((w) => w.id === lastSel.walletId)) {
       return lastSel.walletId;
     }
@@ -145,9 +163,11 @@ function QuickAddSheetBody({
   });
   const [toWalletId, setToWalletId] = useState<string>(() => {
     if (editingTx?.toWalletId) return editingTx.toWalletId;
+    if (prefillGoal?.walletId) return prefillGoal.walletId;
     const diff = wallets.find((w) => w.id !== walletId);
     return diff?.id ?? secondWalletId;
   });
+  const [goalId, setGoalId] = useState<string>(editingTx?.goalId ?? prefillGoal?.goalId ?? "");
   const [categoryId, setCategoryId] = useState<string>(() => {
     if (editingTx?.categoryId) return editingTx.categoryId;
     if (lastSel.categoryId && categories.some((c) => c.id === lastSel.categoryId)) {
@@ -416,7 +436,7 @@ function QuickAddSheetBody({
         walletId: activeWalletId,
         toWalletId: txType === "transfer" ? activeToWalletId : null,
         categoryId: txType === "transfer" ? null : activeCategoryId,
-        goalId: editingTx?.goalId ?? null,
+        goalId: goalId ? goalId : null,
         note: note.trim(),
         merchant: trimmedMerchant.length > 0 ? trimmedMerchant : null,
         items,
@@ -907,6 +927,37 @@ function QuickAddSheetBody({
           ) : null}
         </div>
 
+        {goals.length > 0 ? (
+          <label style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+            <span style={{ fontSize: "var(--text-sm)", fontWeight: 500, color: "var(--text)" }}>
+              {ID_TEXT.tx.goalLabel}
+            </span>
+            <select
+              aria-label={ID_TEXT.tx.goalLabel}
+              value={goalId}
+              onChange={(e) => {
+                setGoalId(e.target.value);
+              }}
+              style={{
+                minHeight: "var(--touch-min)",
+                padding: "0 10px",
+                borderRadius: "var(--radius)",
+                border: "1px solid var(--border)",
+                backgroundColor: "var(--surface)",
+                color: "var(--text)",
+                fontSize: "var(--text-base)",
+              }}
+            >
+              <option value="">{ID_TEXT.tx.noGoalOption}</option>
+              {goals.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+
         <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
           <span style={{ fontSize: "var(--text-xs)", color: "var(--text-2)" }}>
             <OcrFieldBadge visible={ocrFields.date} />
@@ -1020,15 +1071,17 @@ export function QuickAddSheet(props: QuickAddSheetProps) {
     >
       {open ? (
         <QuickAddSheetBody
-          key={`${editingTx?.id ?? "new"}:${String(Boolean(props.autoScanTrigger))}`}
+          key={`${editingTx?.id ?? "new"}:${String(Boolean(props.autoScanTrigger))}:${props.prefillGoal?.goalId ?? ""}`}
           userId={props.userId}
           wallets={props.wallets}
           categories={props.categories}
+          goals={props.goals ?? []}
           receipts={props.receipts}
           ocrConsent={props.ocrConsent}
           periodMode={props.periodMode ?? "calendar"}
           payday={props.payday ?? null}
           autoScanTrigger={props.autoScanTrigger ?? false}
+          prefillGoal={props.prefillGoal ?? null}
           onRefreshMe={props.onRefreshMe}
           getToken={props.getToken}
           editingTx={editingTx ?? null}

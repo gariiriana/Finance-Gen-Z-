@@ -17,9 +17,14 @@ import { RecordsPage } from "./features/transactions/RecordsPage.js";
 import { ReceiptsGalleryPage } from "./features/receipts/ReceiptsGalleryPage.js";
 import { WalletsPage } from "./features/wallets/WalletsPage.js";
 import { ID_TEXT } from "./i18n/id.js";
-import type { LocalTransactionRow } from "./sync/db.js";
+import type { LocalGoalRow, LocalTransactionRow } from "./sync/db.js";
 import { useSyncStore } from "./sync/engine.js";
-import { useLocalCategories, useLocalReceipts, useLocalWallets } from "./sync/useSyncData.js";
+import {
+  useLocalCategories,
+  useLocalGoals,
+  useLocalReceipts,
+  useLocalWallets,
+} from "./sync/useSyncData.js";
 import { useSyncLifecycle } from "./sync/useSyncLifecycle.js";
 import { restoreTransactionLocal } from "./sync/writer.js";
 import { Button } from "./components/ui/index.js";
@@ -238,10 +243,15 @@ function AuthenticatedWorkspace({
 
   const { wallets } = useLocalWallets(userId, false);
   const { categories } = useLocalCategories(userId);
+  const { goals } = useLocalGoals(userId, false);
   const { receipts } = useLocalReceipts(userId);
 
   const [sheetOpen, setSheetOpen] = useState<boolean>(false);
   const [autoScanTrigger, setAutoScanTrigger] = useState<boolean>(false);
+  const [prefillGoal, setPrefillGoal] = useState<{
+    goalId: string;
+    walletId: string | null;
+  } | null>(null);
   const [editingTx, setEditingTx] = useState<LocalTransactionRow | null>(null);
   const [deletedTx, setDeletedTx] = useState<LocalTransactionRow | null>(null);
   const [budgetAlertMsg, setBudgetAlertMsg] = useState<string | null>(null);
@@ -272,18 +282,28 @@ function AuthenticatedWorkspace({
 
   const handleOpenAdd = useCallback(() => {
     setEditingTx(null);
+    setPrefillGoal(null);
     setAutoScanTrigger(false);
     setSheetOpen(true);
   }, []);
 
   const handleLongPressAdd = useCallback(() => {
     setEditingTx(null);
+    setPrefillGoal(null);
     setAutoScanTrigger(true);
     setSheetOpen(true);
   }, []);
 
   const handleEditTx = useCallback((tx: LocalTransactionRow) => {
     setEditingTx(tx);
+    setPrefillGoal(null);
+    setAutoScanTrigger(false);
+    setSheetOpen(true);
+  }, []);
+
+  const handleDepositGoal = useCallback((goal: LocalGoalRow) => {
+    setEditingTx(null);
+    setPrefillGoal({ goalId: goal.id, walletId: goal.walletId });
     setAutoScanTrigger(false);
     setSheetOpen(true);
   }, []);
@@ -326,7 +346,12 @@ function AuthenticatedWorkspace({
       ) : section === "receipts" ? (
         <ReceiptsGalleryPage theme={theme} onOpenAddTx={handleOpenAdd} />
       ) : section === "budget" ? (
-        <BudgetsPage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
+        <BudgetsPage
+          theme={theme}
+          onOpenAdd={handleOpenAdd}
+          onLongPressAdd={handleLongPressAdd}
+          onDepositGoal={handleDepositGoal}
+        />
       ) : (
         <MorePlaceholder theme={theme} onOpenAdd={handleOpenAdd} />
       )}
@@ -337,17 +362,20 @@ function AuthenticatedWorkspace({
           userId={userId}
           wallets={wallets}
           categories={categories}
+          goals={goals}
           receipts={receipts}
           ocrConsent={me?.settings.ocrConsent ?? "unset"}
           periodMode={me?.settings.periodMode === "payday" && me.payday ? "payday" : "calendar"}
           payday={me?.payday ?? null}
           autoScanTrigger={autoScanTrigger}
+          prefillGoal={prefillGoal}
           onRefreshMe={refreshMe}
           getToken={getIdToken}
           editingTx={editingTx}
           onClose={() => {
             setSheetOpen(false);
             setAutoScanTrigger(false);
+            setPrefillGoal(null);
           }}
           onDeleted={handleDeleted}
           onBudgetAlert={handleBudgetAlert}

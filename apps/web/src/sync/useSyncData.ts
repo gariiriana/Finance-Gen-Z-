@@ -4,7 +4,9 @@ import {
   localDb,
   type LocalBudgetRow,
   type LocalCategoryRow,
+  type LocalGoalRow,
   type LocalReceiptIndexRow,
+  type LocalRecurringRow,
   type LocalSummaryRow,
   type LocalTransactionRow,
   type LocalWalletRow,
@@ -164,4 +166,45 @@ export function useLocalBudgets(userId: string | undefined): {
     [userId],
   );
   return { budgets: data, loading };
+}
+
+export function useLocalGoals(
+  userId: string | undefined,
+  includeArchived = false,
+): {
+  goals: LocalGoalRow[];
+  loading: boolean;
+} {
+  const { data, loading } = useDexieQuery<LocalGoalRow[]>(
+    Boolean(userId),
+    [],
+    async () => {
+      if (!userId) return [];
+      const rows = await localDb.goals.where("userId").equals(userId).toArray();
+      return rows
+        .filter((g) => g.deleted === 0 && (includeArchived || g.archived === 0))
+        .sort((a, b) => a.updatedAt - b.updatedAt);
+    },
+    [userId, includeArchived],
+  );
+  return { goals: data, loading };
+}
+
+export function useLocalRecurring(userId: string | undefined): {
+  recurringList: LocalRecurringRow[];
+  loading: boolean;
+} {
+  const { data, loading } = useDexieQuery<LocalRecurringRow[]>(
+    Boolean(userId),
+    [],
+    async () => {
+      if (!userId) return [];
+      const rows = await localDb.recurring.where("userId").equals(userId).toArray();
+      return rows
+        .filter((r) => r.deleted === 0)
+        .sort((a, b) => a.nextRunDate.localeCompare(b.nextRunDate));
+    },
+    [userId],
+  );
+  return { recurringList: data, loading };
 }
