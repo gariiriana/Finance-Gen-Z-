@@ -53,7 +53,13 @@ export function StatusNotice({ tone, message, action }: StatusNoticeProps) {
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
-        <Icon size={18} strokeWidth={1.75} color={current.fg} aria-hidden="true" />
+        <Icon
+          size={18}
+          strokeWidth={1.75}
+          color={current.fg}
+          aria-hidden="true"
+          style={{ flexShrink: 0 }}
+        />
         <span style={{ fontSize: "var(--text-sm)", color: "var(--text)", fontWeight: 500 }}>
           {message}
         </span>

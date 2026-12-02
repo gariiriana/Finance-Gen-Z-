@@ -12,6 +12,8 @@ import { BudgetsPage } from "./features/budgets/BudgetsPage.js";
 import { HomePage } from "./features/home/HomePage.js";
 import { MorePage } from "./features/more/MorePage.js";
 import { OnboardingPage } from "./features/onboarding/OnboardingPage.js";
+import { PartnerProvider } from "./features/partner/PartnerContext.js";
+import { PartnerPage } from "./features/partner/PartnerPage.js";
 import { ProfilePage } from "./features/profile/ProfilePage.js";
 import { QuickAddSheet } from "./features/transactions/QuickAddSheet.js";
 import { RecordsPage } from "./features/transactions/RecordsPage.js";
@@ -141,10 +143,24 @@ function RequireAuth({
 }
 
 function RedirectIfAuthenticated({ children }: { children: ReactNode }) {
-  const { firebaseUser, me, loading } = useAuth();
+  const { firebaseUser, me, loading, bootstrapError, retryBootstrap, signOut } = useAuth();
 
   if (loading) {
     return <LoadingGate />;
+  }
+
+  if (firebaseUser && bootstrapError && !me) {
+    return (
+      <BootstrapErrorGate
+        message={bootstrapError}
+        onRetry={() => {
+          void retryBootstrap();
+        }}
+        onLogout={() => {
+          void signOut();
+        }}
+      />
+    );
   }
 
   if (firebaseUser && me) {
@@ -157,7 +173,7 @@ function RedirectIfAuthenticated({ children }: { children: ReactNode }) {
 function AuthenticatedWorkspace({
   section,
 }: {
-  section: "home" | "records" | "wallets" | "receipts" | "budget" | "profile" | "more";
+  section: "home" | "records" | "wallets" | "receipts" | "budget" | "profile" | "partner" | "more";
 }) {
   useSyncLifecycle();
 
@@ -278,6 +294,8 @@ function AuthenticatedWorkspace({
         />
       ) : section === "profile" ? (
         <ProfilePage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
+      ) : section === "partner" ? (
+        <PartnerPage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
       ) : (
         <MorePage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
       )}
@@ -407,6 +425,14 @@ export function AppRoutes() {
         }
       />
       <Route
+        path="/berdua"
+        element={
+          <RequireAuth>
+            <AuthenticatedWorkspace section="partner" />
+          </RequireAuth>
+        }
+      />
+      <Route
         path="/lainnya"
         element={
           <RequireAuth>
@@ -423,7 +449,9 @@ export function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
+        <PartnerProvider>
+          <AppRoutes />
+        </PartnerProvider>
       </AuthProvider>
     </BrowserRouter>
   );

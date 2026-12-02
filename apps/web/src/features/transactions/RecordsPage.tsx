@@ -13,9 +13,16 @@ import {
 } from "@fgzm/shared";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, EmptyState, MoneyText, StatusNotice } from "../../components/ui/index.js";
+import {
+  AppShell,
+  Button,
+  EmptyState,
+  MoneyText,
+  Skeleton,
+  StatusNotice,
+} from "../../components/ui/index.js";
 import { ID_TEXT } from "../../i18n/id.js";
-import type { LocalTransactionRow } from "../../sync/db.js";
+import type { LocalReceiptIndexRow, LocalTransactionRow } from "../../sync/db.js";
 import { ensureMonthsLoaded, useSyncStore } from "../../sync/engine.js";
 import {
   useLocalCategories,
@@ -23,6 +30,14 @@ import {
   useLocalWallets,
 } from "../../sync/useSyncData.js";
 import { useAuth } from "../auth/AuthProvider.js";
+import { usePartner } from "../partner/PartnerContext.js";
+import { PartnerSwitcher } from "../partner/PartnerSwitcher.js";
+import {
+  toMemoryCategoryRows,
+  toMemoryTransactionRows,
+  toMemoryWalletRows,
+} from "../partner/partnerViewAdapters.js";
+import { ReceiptViewer } from "../receipts/ReceiptViewer.js";
 import { TransactionList } from "./TransactionList.js";
 
 type TypeFilter = "all" | "expense" | "income" | "transfer";
@@ -50,7 +65,9 @@ function parseReceiptIds(raw: string): string[] {
 
 export function RecordsPage({ theme = "light", onOpenAdd, onEditTx }: RecordsPageProps) {
   const { me, getIdToken } = useAuth();
+  const { state: partnerState, mode: viewMode, fetchTransactions } = usePartner();
   const userId = me?.id;
+  const isPartnerView = viewMode === "partner" && Boolean(partnerState?.partner);
   const periodMode: PeriodMode = me?.settings.periodMode === "payday" ? "payday" : "calendar";
   const payday = me?.payday ?? null;
 
@@ -71,9 +88,21 @@ export function RecordsPage({ theme = "light", onOpenAdd, onEditTx }: RecordsPag
 
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
-  const { wallets } = useLocalWallets(userId, true);
-  const { categories } = useLocalCategories(userId);
-  const { transactions } = useLocalTransactions(userId);
+  const { wallets: localWallets } = useLocalWallets(userId, true);
+  const { categories: localCategories } = useLocalCategories(userId);
+  const { transactions: localTransactions } = useLocalTransactions(userId);
+
+  const [partnerDataState, setPartnerDataState] = useState<{
+    wallets: ReturnType<typeof toMemoryWalletRows>;
+    categories: ReturnType<typeof toMemoryCategoryRows>;
+    transactions: ReturnType<typeof toMemoryTransactionRows>;
+    nextCursor: string | null;
+    hiddenWalletsCount: number;
+  } | null>(null);
+  const [partnerError, setPartnerError] = useState<string | null>(null);
+  const [partnerReceiptViewer, setPartnerReceiptViewer] = useState<LocalReceiptIndexRow | null>(
+    null,
+  );
 
   const range = useMemo(
     () => getPeriodRange(anchorDate, granularity, periodMode, payday),
@@ -92,7 +121,7 @@ export function RecordsPage({ theme = "light", onOpenAdd, onEditTx }: RecordsPag
 
   // Hydrate older months from server on demand if navigated past initial 3-month sync window
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || isPartnerView) return;
     const cutoff = cutoffLocalDateMonthsAgo(3);
     if (range.startDate >= cutoff && prevRange.startDate >= cutoff) return;
     const months = Array.from(
@@ -102,7 +131,77 @@ export function RecordsPage({ theme = "light", onOpenAdd, onEditTx }: RecordsPag
       ]),
     );
     void ensureMonthsLoaded(userId, months, getIdToken);
-  }, [userId, range.startDate, range.endDate, prevRange.startDate, prevRange.endDate, getIdToken]);
+  }, [
+    userId,
+    isPartnerView,
+    range.startDate,
+    range.endDate,
+    prevRange.startDate,
+    prevRange.endDate,
+    getIdToken,
+  ]);
+
+  useEffect(() => {
+    if (!isPartnerView) return;
+    let cancelled = false;
+    void Promise.all([
+      fetchTransactions({ from: range.startDate, to: range.endDate, limit: 100 }),
+      fetchTransactions({ from: prevRange.startDate, to: prevRange.endDate, limit: 100 }),
+    ])
+      .then(([curRes, prevRes]) => {
+        if (cancelled) return;
+        const pId = curRes.partner.id;
+        const seen = new Set<string>();
+        const merged = [...curRes.transactions, ...prevRes.transactions].filter((t) => {
+          if (seen.has(t.id)) return false;
+          seen.add(t.id);
+          return true;
+        });
+        setPartnerError(null);
+        setPartnerDataState({
+          wallets: toMemoryWalletRows(pId, curRes.wallets),
+          categories: toMemoryCategoryRows(pId, curRes.categories),
+          transactions: toMemoryTransactionRows(pId, merged),
+          nextCursor: curRes.nextCursor,
+          hiddenWalletsCount: curRes.hiddenWalletsCount,
+        });
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setPartnerError(
+          err instanceof Error && err.message === "OFFLINE"
+            ? ID_TEXT.partner.offlineNotice
+            : err instanceof Error
+              ? err.message
+              : ID_TEXT.apiError,
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isPartnerView,
+    fetchTransactions,
+    range.startDate,
+    range.endDate,
+    prevRange.startDate,
+    prevRange.endDate,
+  ]);
+
+  const partnerData = isPartnerView ? partnerDataState : null;
+  const partnerLoading = isPartnerView && partnerData === null && partnerError === null;
+  const wallets = useMemo(
+    () => (isPartnerView ? (partnerData?.wallets ?? []) : localWallets),
+    [isPartnerView, partnerData, localWallets],
+  );
+  const categories = useMemo(
+    () => (isPartnerView ? (partnerData?.categories ?? []) : localCategories),
+    [isPartnerView, partnerData, localCategories],
+  );
+  const transactions = useMemo(
+    () => (isPartnerView ? (partnerData?.transactions ?? []) : localTransactions),
+    [isPartnerView, partnerData, localTransactions],
+  );
 
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
@@ -190,11 +289,15 @@ export function RecordsPage({ theme = "light", onOpenAdd, onEditTx }: RecordsPag
 
   return (
     <AppShell
-      title={ID_TEXT.tx.listTitle}
+      title={
+        isPartnerView && partnerState?.partner
+          ? `${ID_TEXT.tx.listTitle} · ${partnerState.partner.displayName}`
+          : ID_TEXT.tx.listTitle
+      }
       theme={theme}
       syncStatus={status}
       pendingCount={pendingCount}
-      onAddClick={onOpenAdd}
+      {...(!isPartnerView ? { onAddClick: onOpenAdd } : {})}
     >
       <div
         onTouchStart={(e) => {
@@ -216,7 +319,15 @@ export function RecordsPage({ theme = "light", onOpenAdd, onEditTx }: RecordsPag
         }}
         style={{ display: "flex", flexDirection: "column", gap: "14px" }}
       >
-        {rejectedItems.length > 0 ? (
+        <PartnerSwitcher />
+
+        {isPartnerView && partnerError ? (
+          <StatusNotice tone="danger" message={partnerError} />
+        ) : null}
+
+        {partnerLoading ? <Skeleton rows={4} /> : null}
+
+        {!isPartnerView && rejectedItems.length > 0 ? (
           <StatusNotice
             tone="danger"
             message={ID_TEXT.sync.rejectedBanner(rejectedItems[0]?.message ?? "")}
@@ -757,11 +868,15 @@ export function RecordsPage({ theme = "light", onOpenAdd, onEditTx }: RecordsPag
 
         {/* Daily Transaction Groups with Daily Subtotals */}
         {metrics.dayGroups.length === 0 ? (
-          <EmptyState
-            message={hasActiveFilter ? ID_TEXT.recap.emptyFiltered : ID_TEXT.tx.listEmpty}
-            actionLabel={ID_TEXT.common.exampleEmptyAction}
-            onAction={onOpenAdd}
-          />
+          isPartnerView ? (
+            <StatusNotice tone="neutral" message={ID_TEXT.partner.emptyPartnerTxs} />
+          ) : (
+            <EmptyState
+              message={hasActiveFilter ? ID_TEXT.recap.emptyFiltered : ID_TEXT.tx.listEmpty}
+              actionLabel={ID_TEXT.common.exampleEmptyAction}
+              onAction={onOpenAdd}
+            />
+          )
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
             {metrics.dayGroups.map((group) => (
@@ -796,13 +911,77 @@ export function RecordsPage({ theme = "light", onOpenAdd, onEditTx }: RecordsPag
                   transactions={group.transactions.map((t) => t.row)}
                   wallets={wallets}
                   categories={categories}
-                  onSelect={onEditTx}
+                  onSelect={(tx) => {
+                    if (!isPartnerView) {
+                      onEditTx(tx);
+                      return;
+                    }
+                    const firstReceipt = parseReceiptIds(tx.receiptIds)[0];
+                    if (!firstReceipt || !partnerState?.partner) return;
+                    setPartnerReceiptViewer({
+                      id: firstReceipt,
+                      userId: partnerState.partner.id,
+                      txId: tx.id,
+                      width: null,
+                      height: null,
+                      bytes: 0,
+                      ocr: null,
+                      createdAt: tx.occurredAt,
+                      expiresAt: tx.occurredAt + 90 * 24 * 60 * 60 * 1000,
+                      updatedSeq: 0,
+                      deleted: 0,
+                    });
+                  }}
                 />
               </div>
             ))}
+            {isPartnerView && partnerData?.nextCursor ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  const cursor = partnerData.nextCursor;
+                  if (!cursor) return;
+                  void fetchTransactions({
+                    from: range.startDate,
+                    to: range.endDate,
+                    cursor,
+                    limit: 100,
+                  }).then((more) => {
+                    setPartnerDataState((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            transactions: [
+                              ...prev.transactions,
+                              ...toMemoryTransactionRows(more.partner.id, more.transactions),
+                            ],
+                            nextCursor: more.nextCursor,
+                          }
+                        : prev,
+                    );
+                  });
+                }}
+              >
+                Muat lebih banyak
+              </Button>
+            ) : null}
           </div>
         )}
       </div>
+
+      {userId && partnerReceiptViewer ? (
+        <ReceiptViewer
+          open
+          userId={userId}
+          receipt={partnerReceiptViewer}
+          totalUsed={0}
+          getToken={getIdToken}
+          readOnly
+          onClose={() => {
+            setPartnerReceiptViewer(null);
+          }}
+        />
+      ) : null}
     </AppShell>
   );
 }

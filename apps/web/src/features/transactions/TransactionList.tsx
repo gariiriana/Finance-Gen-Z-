@@ -6,7 +6,7 @@ export interface TransactionListProps {
   transactions: LocalTransactionRow[];
   wallets: LocalWalletRow[];
   categories: LocalCategoryRow[];
-  onSelect: (tx: LocalTransactionRow) => void;
+  onSelect?: (tx: LocalTransactionRow) => void;
 }
 
 function formatWibTime(ts: number): string {
@@ -57,29 +57,8 @@ export function TransactionList({
         if (tx.merchant) subParts.push(tx.merchant);
         if (tx.note) subParts.push(tx.note);
 
-        return (
-          <button
-            key={tx.id}
-            type="button"
-            onClick={() => {
-              onSelect(tx);
-            }}
-            style={{
-              width: "100%",
-              minHeight: "56px",
-              padding: "10px 14px",
-              border: 0,
-              borderTop: idx > 0 ? "1px solid var(--border)" : "none",
-              backgroundColor: "transparent",
-              color: "var(--text)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "12px",
-              textAlign: "left",
-              cursor: "pointer",
-            }}
-          >
+        const inner = (
+          <>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
               <span
                 aria-hidden="true"
@@ -143,7 +122,40 @@ export function TransactionList({
             </div>
 
             <MoneyText amount={tx.amount} kind={tx.type} size="md" />
+          </>
+        );
+
+        const rowStyle = {
+          width: "100%",
+          minHeight: "56px",
+          padding: "10px 14px",
+          border: 0,
+          borderTop: idx > 0 ? "1px solid var(--border)" : "none",
+          backgroundColor: "transparent",
+          color: "var(--text)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "12px",
+          textAlign: "left" as const,
+          cursor: onSelect ? ("pointer" as const) : ("default" as const),
+        };
+
+        return onSelect ? (
+          <button
+            key={tx.id}
+            type="button"
+            onClick={() => {
+              onSelect(tx);
+            }}
+            style={rowStyle}
+          >
+            {inner}
           </button>
+        ) : (
+          <div key={tx.id} style={rowStyle}>
+            {inner}
+          </div>
         );
       })}
     </div>

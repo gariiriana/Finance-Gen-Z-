@@ -6,6 +6,7 @@ import {
   allocateBudgetAmounts,
   buildTemplate503020,
   computeBudgetRealization,
+  computeGoalProgress,
   computeRecapMetrics,
   createUlid,
   formatBpPercent,
@@ -19,6 +20,8 @@ import {
   validateBudgetPositions,
   type BudgetBasis,
   type BudgetPosItem,
+  type PartnerBudgetResponse,
+  type PartnerGoalsResponse,
   type PeriodMode,
   type RecapTxInput,
 } from "@fgzm/shared";
@@ -52,6 +55,8 @@ import {
 } from "../../sync/useSyncData.js";
 import { upsertBudgetLocal } from "../../sync/writer.js";
 import { useAuth } from "../auth/AuthProvider.js";
+import { usePartner } from "../partner/PartnerContext.js";
+import { PartnerSwitcher } from "../partner/PartnerSwitcher.js";
 import { GoalsTab } from "./GoalsTab.js";
 import { RecurringTab } from "./RecurringTab.js";
 import { parseBudgetPositions } from "./budgetThreshold.js";
@@ -807,7 +812,9 @@ function BudgetPeriodEditor({
 
 export function BudgetsPage({ theme, onOpenAdd, onLongPressAdd, onDepositGoal }: BudgetsPageProps) {
   const { me, getIdToken, refreshMe } = useAuth();
+  const { state: partnerState, mode: viewMode, fetchBudget, fetchGoals } = usePartner();
   const userId = me?.id;
+  const isPartnerView = viewMode === "partner" && Boolean(partnerState?.partner);
   const status = useSyncStore((s) => s.status);
   const pendingCount = useSyncStore((s) => s.pendingCount);
 
@@ -818,6 +825,10 @@ export function BudgetsPage({ theme, onOpenAdd, onLongPressAdd, onDepositGoal }:
   const [feedback, setFeedback] = useState<{ tone: "neutral" | "danger"; message: string } | null>(
     null,
   );
+
+  const [partnerBudgetState, setPartnerBudgetState] = useState<PartnerBudgetResponse | null>(null);
+  const [partnerGoalsState, setPartnerGoalsState] = useState<PartnerGoalsResponse | null>(null);
+  const [partnerError, setPartnerError] = useState<string | null>(null);
 
   const payday = me?.payday ?? null;
   const activeMode: PeriodMode =
@@ -857,9 +868,39 @@ export function BudgetsPage({ theme, onOpenAdd, onLongPressAdd, onDepositGoal }:
     [range.startDate, range.endDate],
   );
   useEffect(() => {
-    if (!userId || monthsNeeded.length === 0) return;
+    if (!userId || isPartnerView || monthsNeeded.length === 0) return;
     void ensureMonthsLoaded(userId, monthsNeeded, getIdToken);
-  }, [userId, getIdToken, monthsNeeded]);
+  }, [userId, isPartnerView, getIdToken, monthsNeeded]);
+
+  useEffect(() => {
+    if (!isPartnerView) return;
+    let cancelled = false;
+    const partnerPeriodParam = anchorDate.slice(0, 7);
+    void Promise.all([fetchBudget(partnerPeriodParam), fetchGoals()])
+      .then(([bRes, gRes]) => {
+        if (cancelled) return;
+        setPartnerError(null);
+        setPartnerBudgetState(bRes);
+        setPartnerGoalsState(gRes);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setPartnerError(
+          err instanceof Error && err.message === "OFFLINE"
+            ? ID_TEXT.partner.offlineNotice
+            : err instanceof Error
+              ? err.message
+              : ID_TEXT.apiError,
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isPartnerView, anchorDate, fetchBudget, fetchGoals]);
+
+  const partnerBudget = isPartnerView ? partnerBudgetState : null;
+  const partnerGoals = isPartnerView ? partnerGoalsState : null;
+  const partnerLoading = isPartnerView && partnerBudget === null && partnerError === null;
 
   const recapInputs = useMemo(() => transactions.map(toRecapInput), [transactions]);
   const periodMetrics = useMemo(
@@ -904,22 +945,36 @@ export function BudgetsPage({ theme, onOpenAdd, onLongPressAdd, onDepositGoal }:
     }
   }
 
+  const visibleTab = isPartnerView && activeTab === "recurring" ? "budget" : activeTab;
+
   return (
     <AppShell
-      title={ID_TEXT.budgets.pageTitle}
+      title={
+        isPartnerView && partnerState?.partner
+          ? `${ID_TEXT.budgets.pageTitle} · ${partnerState.partner.displayName}`
+          : ID_TEXT.budgets.pageTitle
+      }
       theme={theme}
       syncStatus={status}
       pendingCount={pendingCount}
-      onAddClick={onOpenAdd}
-      {...(onLongPressAdd ? { onAddLongPress: onLongPressAdd } : {})}
+      {...(!isPartnerView
+        ? {
+            onAddClick: onOpenAdd,
+            ...(onLongPressAdd ? { onAddLongPress: onLongPressAdd } : {}),
+          }
+        : {})}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+        <PartnerSwitcher />
+
         <div
           role="tablist"
           aria-label="Menu perencanaan anggaran"
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+            gridTemplateColumns: isPartnerView
+              ? "repeat(2, minmax(0, 1fr))"
+              : "repeat(3, minmax(0, 1fr))",
             gap: "6px",
             padding: "4px",
             borderRadius: "var(--radius)",
@@ -927,14 +982,18 @@ export function BudgetsPage({ theme, onOpenAdd, onLongPressAdd, onDepositGoal }:
             backgroundColor: "var(--surface)",
           }}
         >
-          {(
-            [
-              { id: "budget", label: ID_TEXT.budgets.pageTitle },
-              { id: "goals", label: ID_TEXT.goals.tabLabel },
-              { id: "recurring", label: ID_TEXT.recurring.tabLabel },
-            ] as const
+          {(isPartnerView
+            ? ([
+                { id: "budget", label: ID_TEXT.budgets.pageTitle },
+                { id: "goals", label: ID_TEXT.goals.tabLabel },
+              ] as const)
+            : ([
+                { id: "budget", label: ID_TEXT.budgets.pageTitle },
+                { id: "goals", label: ID_TEXT.goals.tabLabel },
+                { id: "recurring", label: ID_TEXT.recurring.tabLabel },
+              ] as const)
           ).map((tab) => {
-            const selected = activeTab === tab.id;
+            const selected = visibleTab === tab.id;
             return (
               <button
                 key={tab.id}
@@ -962,7 +1021,167 @@ export function BudgetsPage({ theme, onOpenAdd, onLongPressAdd, onDepositGoal }:
           })}
         </div>
 
-        {activeTab === "goals" && userId ? (
+        {isPartnerView ? (
+          partnerError ? (
+            <StatusNotice tone="danger" message={partnerError} />
+          ) : partnerLoading ? (
+            <Skeleton rows={4} />
+          ) : visibleTab === "goals" ? (
+            <section style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              {!partnerGoals || partnerGoals.goals.filter((g) => g.archived === 0).length === 0 ? (
+                <StatusNotice tone="neutral" message={ID_TEXT.partner.emptyPartnerGoals} />
+              ) : (
+                partnerGoals.goals
+                  .filter((g) => g.archived === 0)
+                  .map((g) => {
+                    const progress = computeGoalProgress({
+                      targetAmount: g.targetAmount,
+                      savedAmount: g.savedAmount,
+                      deadline: g.deadline,
+                      todayDate: getTodayWibDate(),
+                    });
+                    return (
+                      <div
+                        key={g.id}
+                        style={{
+                          padding: "16px",
+                          borderRadius: "var(--radius)",
+                          border: "1px solid var(--border)",
+                          backgroundColor: "var(--surface)",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "8px",
+                        }}
+                      >
+                        <ProgressBar
+                          label={g.name}
+                          allocated={g.targetAmount}
+                          spent={g.savedAmount}
+                        />
+                        <div
+                          className="tabular-nums"
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            fontSize: "var(--text-xs)",
+                            color: "var(--text-2)",
+                          }}
+                        >
+                          <span>
+                            {formatRupiah(g.savedAmount)} / {formatRupiah(g.targetAmount)} (
+                            {String(progress.percent)}%)
+                          </span>
+                          <span>
+                            {progress.reached
+                              ? ID_TEXT.goals.reachedLabel
+                              : progress.neededPerMonth !== null
+                                ? ID_TEXT.goals.perMonthLabel(formatRupiah(progress.neededPerMonth))
+                                : ID_TEXT.goals.remainingLabel(
+                                    formatRupiah(progress.remainingAmount),
+                                  )}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })
+              )}
+            </section>
+          ) : (
+            <section style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              <div
+                style={{
+                  padding: "14px 16px",
+                  borderRadius: "var(--radius)",
+                  border: "1px solid var(--border)",
+                  backgroundColor: "var(--surface)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "8px",
+                }}
+              >
+                <Button
+                  variant="secondary"
+                  aria-label="Periode sebelumnya"
+                  icon={<ChevronLeft size={16} strokeWidth={1.75} aria-hidden="true" />}
+                  onClick={() => {
+                    setAnchorDate(shiftPeriodAnchor(range, "monthly", "calendar", null, -1));
+                  }}
+                >
+                  Prev
+                </Button>
+                <strong style={{ fontSize: "var(--text-sm)", textAlign: "center" }}>
+                  {partnerBudget?.periodRange.label ?? range.label}
+                </strong>
+                <Button
+                  variant="secondary"
+                  aria-label="Periode berikutnya"
+                  icon={<ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />}
+                  onClick={() => {
+                    setAnchorDate(shiftPeriodAnchor(range, "monthly", "calendar", null, 1));
+                  }}
+                >
+                  Next
+                </Button>
+              </div>
+
+              {partnerBudget && partnerBudget.hiddenWalletsCount > 0 ? (
+                <StatusNotice
+                  tone="partner"
+                  message={`Realisasi tidak menyertakan ${String(partnerBudget.hiddenWalletsCount)} dompet tersembunyi.`}
+                />
+              ) : null}
+
+              {!partnerBudget || partnerBudget.positions.length === 0 ? (
+                <StatusNotice tone="neutral" message={ID_TEXT.partner.emptyPartnerBudget} />
+              ) : (
+                <div
+                  style={{
+                    padding: "16px",
+                    borderRadius: "var(--radius)",
+                    border: "1px solid var(--border)",
+                    backgroundColor: "var(--surface)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "12px",
+                  }}
+                >
+                  {partnerBudget.positions.map((pos) => (
+                    <div
+                      key={pos.id}
+                      style={{ display: "flex", flexDirection: "column", gap: "4px" }}
+                    >
+                      <ProgressBar label={pos.name} allocated={pos.amount} spent={pos.spent} />
+                      <div
+                        className="tabular-nums"
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          fontSize: "var(--text-xs)",
+                          color:
+                            pos.status === "danger"
+                              ? "var(--danger)"
+                              : pos.status === "warn"
+                                ? "var(--warn)"
+                                : "var(--text-2)",
+                        }}
+                      >
+                        <span>
+                          {formatRupiah(pos.spent)} / {formatRupiah(pos.amount)}
+                        </span>
+                        <span>
+                          {pos.remaining >= 0
+                            ? ID_TEXT.budgets.remainingLabel(formatRupiah(pos.remaining))
+                            : ID_TEXT.budgets.overByLabel(formatRupiah(Math.abs(pos.remaining)))}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )
+        ) : visibleTab === "goals" && userId ? (
           <GoalsTab
             userId={userId}
             goals={goals}

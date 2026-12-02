@@ -19,6 +19,38 @@ type ActionState =
   | { status: "success"; message: string }
   | { status: "error"; message: string };
 
+const inflightActions = new Map<string, Promise<ActionState>>();
+
+function executeAuthAction(mode: string, oobCode: string): Promise<ActionState> {
+  const key = `${mode}:${oobCode}`;
+  const existing = inflightActions.get(key);
+  if (existing) return existing;
+
+  const task = (async (): Promise<ActionState> => {
+    try {
+      if (mode === "resetPassword") {
+        const email = await verifyPasswordResetCode(auth, oobCode);
+        return { status: "reset_form", email };
+      }
+      if (mode === "verifyEmail") {
+        await applyActionCode(auth, oobCode);
+        return { status: "success", message: ID_TEXT.auth.actionVerifySuccess };
+      }
+      if (mode === "recoverEmail") {
+        await checkActionCode(auth, oobCode);
+        await applyActionCode(auth, oobCode);
+        return { status: "success", message: ID_TEXT.auth.actionRecoverSuccess };
+      }
+      return { status: "error", message: ID_TEXT.auth.actionInvalidCode };
+    } catch (err) {
+      return { status: "error", message: mapFirebaseAuthError(err) };
+    }
+  })();
+
+  inflightActions.set(key, task);
+  return task;
+}
+
 export function AuthActionPage() {
   const [searchParams] = useSearchParams();
   const mode = searchParams.get("mode") ?? "";
@@ -37,34 +69,9 @@ export function AuthActionPage() {
     }
 
     let cancelled = false;
-
-    async function runVerification(): Promise<void> {
-      try {
-        if (mode === "resetPassword") {
-          const email = await verifyPasswordResetCode(auth, oobCode);
-          if (!cancelled) setState({ status: "reset_form", email });
-          return;
-        }
-        if (mode === "verifyEmail") {
-          await applyActionCode(auth, oobCode);
-          if (!cancelled)
-            setState({ status: "success", message: ID_TEXT.auth.actionVerifySuccess });
-          return;
-        }
-        if (mode === "recoverEmail") {
-          await checkActionCode(auth, oobCode);
-          await applyActionCode(auth, oobCode);
-          if (!cancelled)
-            setState({ status: "success", message: ID_TEXT.auth.actionRecoverSuccess });
-          return;
-        }
-        if (!cancelled) setState({ status: "error", message: ID_TEXT.auth.actionInvalidCode });
-      } catch (err) {
-        if (!cancelled) setState({ status: "error", message: mapFirebaseAuthError(err) });
-      }
-    }
-
-    void runVerification();
+    void executeAuthAction(mode, oobCode).then((next) => {
+      if (!cancelled) setState(next);
+    });
     return () => {
       cancelled = true;
     };

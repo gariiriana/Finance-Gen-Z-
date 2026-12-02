@@ -14,6 +14,7 @@ export interface ReceiptViewerProps {
   getToken: () => Promise<string>;
   onClose: () => void;
   onDeleted?: (receiptId: string) => void;
+  readOnly?: boolean;
 }
 
 export function ReceiptViewer({
@@ -24,6 +25,7 @@ export function ReceiptViewer({
   getToken,
   onClose,
   onDeleted,
+  readOnly = false,
 }: ReceiptViewerProps) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [blobData, setBlobData] = useState<Blob | null>(null);
@@ -226,16 +228,18 @@ export function ReceiptViewer({
           >
             {ID_TEXT.receipts.downloadJpeg}
           </Button>
-          <Button
-            variant="danger"
-            disabled={deleting}
-            icon={<Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />}
-            onClick={() => {
-              void handleDelete();
-            }}
-          >
-            {ID_TEXT.receipts.deleteReceipt}
-          </Button>
+          {!readOnly ? (
+            <Button
+              variant="danger"
+              disabled={deleting}
+              icon={<Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />}
+              onClick={() => {
+                void handleDelete();
+              }}
+            >
+              {ID_TEXT.receipts.deleteReceipt}
+            </Button>
+          ) : null}
         </div>
       </footer>
     </div>

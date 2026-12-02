@@ -1,9 +1,18 @@
-import { ChevronRight, LogOut, Palette, Paperclip, User as UserIcon, Wallet } from "lucide-react";
+import {
+  ChevronRight,
+  LogOut,
+  Palette,
+  Paperclip,
+  User as UserIcon,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { AppShell, Button } from "../../components/ui/index.js";
 import { ID_TEXT } from "../../i18n/id.js";
 import { useSyncStore } from "../../sync/engine.js";
 import { useAuth } from "../auth/AuthProvider.js";
+import { usePartner } from "../partner/PartnerContext.js";
 import { AvatarImage } from "../profile/AvatarImage.js";
 
 export interface MorePageProps {
@@ -14,9 +23,12 @@ export interface MorePageProps {
 
 export function MorePage({ theme, onOpenAdd, onLongPressAdd }: MorePageProps) {
   const { me, getIdToken, signOut } = useAuth();
+  const { state: partnerState, invites } = usePartner();
   const navigate = useNavigate();
   const status = useSyncStore((s) => s.status);
   const pendingCount = useSyncStore((s) => s.pendingCount);
+
+  const incomingInviteCount = invites?.incoming.length ?? me?.pendingInvitesCount ?? 0;
 
   const items = [
     {
@@ -24,24 +36,37 @@ export function MorePage({ theme, onOpenAdd, onLongPressAdd }: MorePageProps) {
       label: ID_TEXT.more.profileLink,
       desc: ID_TEXT.more.profileDesc,
       icon: UserIcon,
+      badge: 0,
+    },
+    {
+      to: "/berdua",
+      label: ID_TEXT.partner.pageTitle,
+      desc: partnerState?.partner
+        ? `Terhubung dengan @${partnerState.partner.handle}`
+        : ID_TEXT.partner.moreLinkDesc,
+      icon: Users,
+      badge: incomingInviteCount,
     },
     {
       to: "/dompet",
       label: ID_TEXT.wallets.pageTitle,
       desc: ID_TEXT.more.walletsDesc,
       icon: Wallet,
+      badge: 0,
     },
     {
       to: "/struk",
       label: ID_TEXT.receipts.pageTitle,
       desc: ID_TEXT.more.receiptsDesc,
       icon: Paperclip,
+      badge: 0,
     },
     {
       to: "/dev/ui",
       label: ID_TEXT.devUi.pageTitle,
       desc: ID_TEXT.more.designDesc,
       icon: Palette,
+      badge: 0,
     },
   ] as const;
 
@@ -128,7 +153,29 @@ export function MorePage({ theme, onOpenAdd, onLongPressAdd }: MorePageProps) {
                     </span>
                   </div>
                 </div>
-                <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  {item.badge > 0 ? (
+                    <span
+                      className="tabular-nums"
+                      style={{
+                        minWidth: "22px",
+                        height: "22px",
+                        padding: "0 6px",
+                        borderRadius: "999px",
+                        backgroundColor: "var(--partner)",
+                        color: "#ffffff",
+                        fontSize: "var(--text-xs)",
+                        fontWeight: 700,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      {String(item.badge)}
+                    </span>
+                  ) : null}
+                  <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
+                </div>
               </Link>
             );
           })}

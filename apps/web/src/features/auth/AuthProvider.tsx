@@ -203,11 +203,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async (): Promise<void> => {
     useSyncStore.getState().reset();
     await clearLocalDatabase();
-    await firebaseSignOut(auth);
     setMe(null);
-    setFirebaseUser(null);
+    setBootstrapError(null);
     setPendingCredential(null);
     setPendingEmail(null);
+    setFirebaseUser(null);
+    await firebaseSignOut(auth);
   }, []);
 
   const retryBootstrap = useCallback(async (): Promise<void> => {

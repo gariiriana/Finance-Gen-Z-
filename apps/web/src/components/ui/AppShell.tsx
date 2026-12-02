@@ -131,7 +131,11 @@ export function AppShell({
         {children}
       </main>
 
-      <nav className="fgzm-bottom-nav" aria-label="Navigasi bawah">
+      <nav
+        className="fgzm-bottom-nav"
+        aria-label="Navigasi bawah"
+        style={onAddClick ? undefined : { gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}
+      >
         <NavLink to="/" end className="fgzm-nav-item">
           <Home size={20} strokeWidth={1.75} aria-hidden="true" />
           <span>{ID_TEXT.nav.home}</span>
@@ -140,21 +144,23 @@ export function AppShell({
           <ListOrdered size={20} strokeWidth={1.75} aria-hidden="true" />
           <span>{ID_TEXT.nav.records}</span>
         </NavLink>
-        <div className="fgzm-fab-wrap">
-          <button
-            type="button"
-            className="fgzm-fab-btn"
-            aria-label={ID_TEXT.nav.add}
-            onClick={handleAddButtonClick}
-            onPointerDown={startLongPress}
-            onPointerUp={clearLongPress}
-            onPointerLeave={clearLongPress}
-            onPointerCancel={clearLongPress}
-          >
-            <Plus size={24} strokeWidth={2} aria-hidden="true" />
-          </button>
-          <span className="fgzm-fab-label">{ID_TEXT.nav.add}</span>
-        </div>
+        {onAddClick ? (
+          <div className="fgzm-fab-wrap">
+            <button
+              type="button"
+              className="fgzm-fab-btn"
+              aria-label={ID_TEXT.nav.add}
+              onClick={handleAddButtonClick}
+              onPointerDown={startLongPress}
+              onPointerUp={clearLongPress}
+              onPointerLeave={clearLongPress}
+              onPointerCancel={clearLongPress}
+            >
+              <Plus size={24} strokeWidth={2} aria-hidden="true" />
+            </button>
+            <span className="fgzm-fab-label">{ID_TEXT.nav.add}</span>
+          </div>
+        ) : null}
         <NavLink to="/anggaran" className="fgzm-nav-item">
           <PieChart size={20} strokeWidth={1.75} aria-hidden="true" />
           <span>{ID_TEXT.nav.budget}</span>

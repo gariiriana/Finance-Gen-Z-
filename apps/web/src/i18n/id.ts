@@ -419,4 +419,59 @@ export const ID_TEXT = {
     tabularSampleA: "Rp1.111.111",
     tabularSampleB: "Rp8.888.888",
   },
+  partner: {
+    pageTitle: PARTNER_FEATURE,
+    pageSubtitle: "Saling pantau catatan keuangan secara langsung (hanya lihat).",
+    switchMine: "Aku",
+    viewingBanner: (handle: string) => `Melihat data @${handle} · hanya lihat`,
+    backToMine: "Kembali ke punyaku",
+    offlineNotice: "Data pasangan butuh internet.",
+    inviteSectionTitle: "Undang pasangan",
+    inviteHandleLabel: "@ID pasangan",
+    inviteHandlePlaceholder: "Contoh: rina_27",
+    sendInviteButton: "Kirim undangan",
+    sendingInviteButton: "Mengirim…",
+    inviteSent: (handle: string) => `Undangan dikirim ke @${handle}. Menunggu diterima.`,
+    incomingTitle: "Undangan masuk",
+    outgoingTitle: "Undangan keluar menunggu",
+    acceptButton: "Terima",
+    declineButton: "Tolak",
+    cancelButton: "Batalkan",
+    viewDetails: "Lihat detail",
+    visibleInfoTitle: "Yang terlihat oleh pasangan:",
+    visibleInfoText:
+      "Dompet & saldo aktif (kecuali yang disembunyikan), transaksi, rekap periode, bagi dana, target tabungan, foto struk, serta nama, @ID, foto, dan profesi.",
+    hiddenInfoTitle: "Yang tetap pribadi:",
+    hiddenInfoText:
+      "Dompet bertanda Sembunyikan dari Mode Berdua beserta transaksinya, riwayat Tanya Z&M, email, kota, rentang usia, tujuan, dan tanggal gajian.",
+    requirementsNotice:
+      "Atur @ID dan verifikasi email kamu di Profil terlebih dahulu untuk memakai Mode Berdua.",
+    goToProfile: "Buka Profil",
+    linkedSince: (dateText: string) => `Terhubung sejak ${dateText}`,
+    lastViewedText: (name: string, timeText: string) =>
+      `${name} terakhir melihat datamu: ${timeText}`,
+    neverViewedText: (name: string) => `${name} belum membuka datamu.`,
+    openPartnerViewButton: (name: string) => `Lihat data ${name}`,
+    unlinkButton: "Putus Mode Berdua",
+    unlinkConfirmTitle: "Putus Mode Berdua?",
+    unlinkConfirmDesc:
+      "Pasangan langsung tidak bisa melihat datamu lagi. Data keuangan masing-masing tetap tersimpan aman.",
+    unlinkConfirmButton: "Ya, putus sekarang",
+    unlinkSuccess: "Mode Berdua diakhiri.",
+    unlinkNoticeBanner: (handle: string | null) =>
+      handle ? `@${handle} mengakhiri Mode Berdua.` : "Pasangan mengakhiri Mode Berdua.",
+    homeInviteBanner: (handle: string) =>
+      `@${handle} mengajak kamu Mode Berdua. Kalian akan bisa saling melihat data keuangan (hanya lihat).`,
+    hiddenWalletsHint: (count: number) => `(${String(count)} dompet disembunyikan)`,
+    noPartnerYet:
+      "Belum terhubung dengan pasangan. Undang pasangan pakai @ID untuk saling memantau keuangan.",
+    rulesSummary:
+      "Hanya 1 pasangan aktif, akses saling lihat (hanya baca), bisa diputus kapan saja.",
+    walletHideHintLink: "Atur dompet tersembunyi di Kelola Dompet.",
+    moreLinkDesc: "Saling pantau keuangan dengan 1 pasangan aktif",
+    emptyPartnerTxs: "Belum ada transaksi terlihat di periode ini.",
+    emptyPartnerBudget: "Pasangan belum mengatur Bagi Dana di periode ini.",
+    emptyPartnerGoals: "Pasangan belum membuat target tabungan.",
+    partnerReceiptsNote: "Ketuk transaksi berstruk untuk melihat bukti pembayaran.",
+  },
 } as const;

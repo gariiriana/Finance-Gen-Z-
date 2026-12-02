@@ -327,7 +327,7 @@ async function runSyncNow(
     useSyncStore.setState({
       isSyncing: false,
       pendingCount: finalCount,
-      status: !isOnline() || finalCount > 0 ? "offline" : "saved",
+      status: "offline",
       lastError: err instanceof Error ? err.message : "Sinkronisasi belum berhasil.",
     });
   }
