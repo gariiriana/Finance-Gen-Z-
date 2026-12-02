@@ -1,5 +1,6 @@
 import {
   ChevronRight,
+  Download,
   LogOut,
   Palette,
   Paperclip,
@@ -59,6 +60,13 @@ export function MorePage({ theme, onOpenAdd, onLongPressAdd }: MorePageProps) {
       label: ID_TEXT.receipts.pageTitle,
       desc: ID_TEXT.more.receiptsDesc,
       icon: Paperclip,
+      badge: 0,
+    },
+    {
+      to: "/ekspor",
+      label: ID_TEXT.export.pageTitle,
+      desc: ID_TEXT.export.moreLinkDesc,
+      icon: Download,
       badge: 0,
     },
     {

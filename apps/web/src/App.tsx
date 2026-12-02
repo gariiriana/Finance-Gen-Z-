@@ -8,6 +8,7 @@ import { ForgotPasswordPage } from "./features/auth/ForgotPasswordPage.js";
 import { LoginPage } from "./features/auth/LoginPage.js";
 import { RegisterPage } from "./features/auth/RegisterPage.js";
 import { DevUiPage } from "./features/dev/DevUiPage.js";
+import { ExportPage } from "./features/export/ExportPage.js";
 import { BudgetsPage } from "./features/budgets/BudgetsPage.js";
 import { HomePage } from "./features/home/HomePage.js";
 import { MorePage } from "./features/more/MorePage.js";
@@ -173,7 +174,16 @@ function RedirectIfAuthenticated({ children }: { children: ReactNode }) {
 function AuthenticatedWorkspace({
   section,
 }: {
-  section: "home" | "records" | "wallets" | "receipts" | "budget" | "profile" | "partner" | "more";
+  section:
+    | "home"
+    | "records"
+    | "wallets"
+    | "receipts"
+    | "budget"
+    | "profile"
+    | "partner"
+    | "export"
+    | "more";
 }) {
   useSyncLifecycle();
 
@@ -296,6 +306,8 @@ function AuthenticatedWorkspace({
         <ProfilePage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
       ) : section === "partner" ? (
         <PartnerPage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
+      ) : section === "export" ? (
+        <ExportPage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
       ) : (
         <MorePage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
       )}
@@ -429,6 +441,14 @@ export function AppRoutes() {
         element={
           <RequireAuth>
             <AuthenticatedWorkspace section="partner" />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/ekspor"
+        element={
+          <RequireAuth>
+            <AuthenticatedWorkspace section="export" />
           </RequireAuth>
         }
       />

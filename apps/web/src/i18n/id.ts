@@ -474,4 +474,37 @@ export const ID_TEXT = {
     emptyPartnerGoals: "Pasangan belum membuat target tabungan.",
     partnerReceiptsNote: "Ketuk transaksi berstruk untuk melihat bukti pembayaran.",
   },
+  export: {
+    pageTitle: "Ekspor Laporan",
+    pageSubtitle:
+      "Unduh laporan keuanganmu langsung dari perangkat dalam format PDF, Word, Excel, atau CSV.",
+    moreLinkDesc: "Unduh laporan PDF, DOCX, Excel, atau CSV",
+    periodPresetLabel: "Periode laporan",
+    presetThisMonth: "Bulan ini",
+    presetLastMonth: "Bulan lalu",
+    presetPayday: "Periode gajian",
+    presetCustom: "Rentang custom",
+    fromDateLabel: "Dari tanggal",
+    toDateLabel: "Sampai tanggal",
+    walletFilterLabel: "Dompet",
+    allWallets: "Semua dompet",
+    categoryFilterLabel: "Kategori",
+    allCategories: "Semua kategori",
+    includeReceiptsLabel: "Sertakan foto struk",
+    includeReceiptsHint:
+      "Menyisipkan lampiran foto struk ke file PDF dan Word (maks 2 foto per halaman).",
+    previewCount: (txCount: number, receiptCount: number) =>
+      `${String(txCount)} transaksi · ${String(receiptCount)} foto struk terlampir`,
+    loadingMonths: "Menyiapkan data transaksi periode ini…",
+    fetchingPhotosProgress: (done: number, total: number) =>
+      `Menyiapkan ${String(done)}/${String(total)} foto…`,
+    buildingFile: (fmt: string) => `Menyusun file ${fmt}…`,
+    cancelExport: "Batalkan",
+    cancelledNotice: "Proses ekspor dibatalkan.",
+    downloadSuccess: (fileName: string) => `Berhasil mengunduh ${fileName}.`,
+    pdfButton: "Unduh PDF (.pdf)",
+    docxButton: "Unduh Word (.docx)",
+    xlsxButton: "Unduh Excel (.xlsx)",
+    csvButton: "Unduh CSV (.csv)",
+  },
 } as const;
