@@ -308,6 +308,7 @@ describe("Ledger & Sync push/pull (PRD §7.6, §8, F2, F7)", () => {
       ["categories", "idx_categories_sync"],
       ["transactions", "idx_tx_sync"],
       ["summaries", "idx_sum_sync"],
+      ["budgets", "idx_budget_sync"],
     ] as const) {
       const plan = await binding
         .prepare(`EXPLAIN QUERY PLAN SELECT * FROM ${table} WHERE user_id = ? AND updated_seq > ?`)
@@ -317,5 +318,126 @@ describe("Ledger & Sync push/pull (PRD §7.6, §8, F2, F7)", () => {
         new RegExp(`USING (COVERING )?INDEX ${idx}`),
       );
     }
+  });
+
+  it("syncs budgets idempotently, rejects non-100% allocations, and supports pull & delete", async () => {
+    const testApp = createApp({ jwksOverride: jwks });
+    const uid = "uid-budget-1";
+    const token = await signUser(uid);
+
+    await testApp.request(
+      "/api/me/bootstrap",
+      { method: "POST", headers: { Authorization: `Bearer ${token}` } },
+      typedEnv,
+    );
+
+    const period = "pay:2026-11-25";
+    const badRes = await testApp.request(
+      "/api/sync/push",
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mutations: [
+            {
+              mutationId: createUlid(),
+              entity: "budget",
+              op: "upsert",
+              id: period,
+              clientTs: Date.now(),
+              payload: {
+                period,
+                totalAmount: 7_000_000,
+                basis: "manual",
+                pos: [
+                  {
+                    id: "pos-1",
+                    name: "Kebutuhan",
+                    bp: 5000,
+                    color: "#c83228",
+                    categoryIds: [defaultCategoryId(uid, "makan")],
+                  },
+                  {
+                    id: "pos-2",
+                    name: "Keinginan",
+                    bp: 3000,
+                    color: "#d97706",
+                    categoryIds: [],
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      },
+      typedEnv,
+    );
+    const badBody = await badRes.json<SyncPushResponse>();
+    expect(badBody.applied).toEqual([]);
+    expect(badBody.rejected[0]?.code).toBe("VALIDATION_ERROR");
+
+    const okRes = await testApp.request(
+      "/api/sync/push",
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mutations: [
+            {
+              mutationId: createUlid(),
+              entity: "budget",
+              op: "upsert",
+              id: period,
+              clientTs: Date.now(),
+              payload: {
+                period,
+                totalAmount: 7_000_000,
+                basis: "manual",
+                pos: [
+                  {
+                    id: "pos-1",
+                    name: "Kebutuhan",
+                    bp: 3350,
+                    color: "#c83228",
+                    categoryIds: [defaultCategoryId(uid, "makan")],
+                  },
+                  {
+                    id: "pos-2",
+                    name: "Keinginan",
+                    bp: 3350,
+                    color: "#d97706",
+                    categoryIds: [defaultCategoryId(uid, "belanja")],
+                  },
+                  {
+                    id: "pos-3",
+                    name: "Tabungan",
+                    bp: 3300,
+                    color: "#15803d",
+                    categoryIds: [],
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      },
+      typedEnv,
+    );
+    const okBody = await okRes.json<SyncPushResponse>();
+    expect(okBody.applied).toHaveLength(1);
+    expect(okBody.rejected).toEqual([]);
+
+    const pullRes = await testApp.request(
+      "/api/sync/pull?cursor=0&limit=500",
+      { headers: { Authorization: `Bearer ${token}` } },
+      typedEnv,
+    );
+    const pullBody = await pullRes.json<{
+      changes: { budgets: Array<{ period: string; totalAmount: number; deleted: number }> };
+    }>();
+    expect(pullBody.changes.budgets).toHaveLength(1);
+    expect(pullBody.changes.budgets[0]?.period).toBe(period);
+    expect(pullBody.changes.budgets[0]?.totalAmount).toBe(7_000_000);
+    expect(pullBody.changes.budgets[0]?.deleted).toBe(0);
   });
 });

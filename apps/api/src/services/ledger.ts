@@ -1,4 +1,5 @@
 import {
+  BudgetPayloadSchema,
   CategoryPayloadSchema,
   TransactionPayloadSchema,
   WalletPayloadSchema,
@@ -354,6 +355,75 @@ export async function applySyncMutations(
             payload.color,
             payload.archived ? 1 : 0,
             payload.sort,
+            seq,
+            now,
+          ),
+        binding
+          .prepare(
+            "INSERT OR IGNORE INTO applied_mutations (user_id, mutation_id, applied_at) VALUES (?, ?, ?)",
+          )
+          .bind(uid, mut.mutationId, now),
+      );
+      applied.push(mut.mutationId);
+      alreadyAppliedSet.add(mut.mutationId);
+      continue;
+    }
+
+    if (mut.entity === "budget") {
+      if (mut.op === "delete") {
+        seq += 1;
+        statements.push(
+          binding
+            .prepare(
+              "UPDATE budgets SET deleted = 1, updated_seq = ?, updated_at = ? WHERE user_id = ? AND period = ?",
+            )
+            .bind(seq, now, uid, mut.id),
+          binding
+            .prepare(
+              "INSERT OR IGNORE INTO applied_mutations (user_id, mutation_id, applied_at) VALUES (?, ?, ?)",
+            )
+            .bind(uid, mut.mutationId, now),
+        );
+        applied.push(mut.mutationId);
+        alreadyAppliedSet.add(mut.mutationId);
+        continue;
+      }
+
+      const parsed = BudgetPayloadSchema.safeParse(mut.payload);
+      if (!parsed.success || parsed.data.period !== mut.id) {
+        rejected.push({
+          mutationId: mut.mutationId,
+          code: "VALIDATION_ERROR",
+          message: parsed.success
+            ? "Periode bagi dana tidak cocok."
+            : (parsed.error.issues[0]?.message ?? "Data bagi dana tidak valid."),
+        });
+        continue;
+      }
+
+      const b = parsed.data;
+      seq += 1;
+      statements.push(
+        binding
+          .prepare(
+            `INSERT INTO budgets (user_id, period, total_amount, basis, pos, copied_from, updated_seq, deleted, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+             ON CONFLICT(user_id, period) DO UPDATE SET
+               total_amount = excluded.total_amount,
+               basis = excluded.basis,
+               pos = excluded.pos,
+               copied_from = excluded.copied_from,
+               updated_seq = excluded.updated_seq,
+               deleted = 0,
+               updated_at = excluded.updated_at`,
+          )
+          .bind(
+            uid,
+            b.period,
+            b.totalAmount,
+            b.basis,
+            JSON.stringify(b.pos),
+            b.copiedFrom ?? null,
             seq,
             now,
           ),
