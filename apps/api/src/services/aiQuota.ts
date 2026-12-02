@@ -4,7 +4,7 @@ import { usageCounters } from "../db/schema/core.js";
 import { coreBinding, coreDb } from "../db/shard.js";
 import type { ApiEnv } from "../env.js";
 
-export type AiFeatureKind = "ocr" | "chat" | "voice";
+export type AiFeatureKind = "ocr" | "chat" | "voice" | "stt";
 
 async function incrementCounter(env: ApiEnv, key: string, day: string): Promise<number> {
   const binding = coreBinding(env);
@@ -55,16 +55,16 @@ export async function checkAndConsumeUserAiQuota(
 
   if (kind === "chat") {
     const dayCount = await incrementCounter(env, `u:${uid}:chat`, wibDay);
-    if (dayCount > 20) {
+    if (dayCount > 30) {
       return {
         allowed: false,
-        message: "Batas harian Tanya Z&M (20 pesan/hari) sudah tercapai. Lanjutkan besok ya.",
+        message: "Batas harian Tanya Z&M (30 pesan/hari) sudah tercapai. Lanjutkan besok ya.",
       };
     }
     return { allowed: true };
   }
 
-  const dayCount = await incrementCounter(env, `u:${uid}:voice`, wibDay);
+  const dayCount = await incrementCounter(env, `u:${uid}:stt`, wibDay);
   if (dayCount > 30) {
     return {
       allowed: false,

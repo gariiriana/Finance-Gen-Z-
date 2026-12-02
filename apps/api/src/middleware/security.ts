@@ -71,7 +71,7 @@ export function applyHtmlSecurityHeaders(res: Response, env: ApiEnv): Response {
   headers.set("Content-Security-Policy", buildCspHeader(env));
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  headers.set("Permissions-Policy", "camera=(self), geolocation=(), microphone=()");
+  headers.set("Permissions-Policy", "camera=(self), geolocation=(), microphone=(self)");
   return new Response(res.body, {
     status: res.status,
     statusText: res.statusText,

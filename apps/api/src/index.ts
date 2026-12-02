@@ -11,6 +11,7 @@ import {
 } from "./middleware/security.js";
 import { handleRoutes } from "./routes/handles.js";
 import { avatarRoutes } from "./routes/avatars.js";
+import { createAiRoutes } from "./routes/ai.js";
 import { meRoutes } from "./routes/me.js";
 import { createOcrRoutes } from "./routes/ocr.js";
 import { partnerRoutes } from "./routes/partner.js";
@@ -18,12 +19,14 @@ import { receiptRoutes } from "./routes/receipts.js";
 import { syncRoutes } from "./routes/sync.js";
 import { transactionRoutes } from "./routes/transactions.js";
 import { runDailyMediaCleanup, runHourlyRecurringJob } from "./services/cron.js";
+import type { AiFetchFn } from "./services/aiChat.js";
 import type { OcrFetchFn } from "./services/ocr.js";
 import type { ApiEnv } from "./env.js";
 
 export function createApp(options?: {
   jwksOverride?: JSONWebKeySet;
   ocrFetchOverride?: OcrFetchFn;
+  aiFetchOverride?: AiFetchFn;
 }) {
   const app = new Hono<AppContext>();
 
@@ -52,6 +55,7 @@ export function createApp(options?: {
   app.use("/api/receipts", authMiddleware, rateLimitByUser);
   app.use("/api/receipts/*", authMiddleware, rateLimitByUser);
   app.use("/api/ocr", authMiddleware, rateLimitByUser);
+  app.use("/api/ai/*", authMiddleware, rateLimitByUser);
   app.use("/api/partner", authMiddleware, rateLimitByUser);
   app.use("/api/partner/*", authMiddleware, rateLimitByUser);
 
@@ -66,6 +70,12 @@ export function createApp(options?: {
     "/api/ocr",
     createOcrRoutes(
       options?.ocrFetchOverride ? { fetchOverride: options.ocrFetchOverride } : undefined,
+    ),
+  );
+  app.route(
+    "/api/ai",
+    createAiRoutes(
+      options?.aiFetchOverride ? { fetchOverride: options.aiFetchOverride } : undefined,
     ),
   );
 
