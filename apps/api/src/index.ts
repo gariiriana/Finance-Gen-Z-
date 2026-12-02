@@ -15,7 +15,7 @@ import { createOcrRoutes } from "./routes/ocr.js";
 import { receiptRoutes } from "./routes/receipts.js";
 import { syncRoutes } from "./routes/sync.js";
 import { transactionRoutes } from "./routes/transactions.js";
-import { runDailyMediaCleanup } from "./services/cron.js";
+import { runDailyMediaCleanup, runHourlyRecurringJob } from "./services/cron.js";
 import type { OcrFetchFn } from "./services/ocr.js";
 import type { ApiEnv } from "./env.js";
 
@@ -111,6 +111,19 @@ export default {
           level: "info",
           event: "daily_media_cleanup",
           ...cleanup,
+          scheduledTime: controller.scheduledTime,
+        }),
+      );
+      return;
+    }
+
+    if (controller.cron === "5 * * * *") {
+      const recurringSummary = await runHourlyRecurringJob(env);
+      console.log(
+        JSON.stringify({
+          level: "info",
+          event: "hourly_recurring_job",
+          ...recurringSummary,
           scheduledTime: controller.scheduledTime,
         }),
       );

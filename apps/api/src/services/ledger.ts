@@ -1,6 +1,8 @@
 import {
   BudgetPayloadSchema,
   CategoryPayloadSchema,
+  GoalPayloadSchema,
+  RecurringPayloadSchema,
   TransactionPayloadSchema,
   WalletPayloadSchema,
   applyTxToSummary,
@@ -424,6 +426,188 @@ export async function applySyncMutations(
             b.basis,
             JSON.stringify(b.pos),
             b.copiedFrom ?? null,
+            seq,
+            now,
+          ),
+        binding
+          .prepare(
+            "INSERT OR IGNORE INTO applied_mutations (user_id, mutation_id, applied_at) VALUES (?, ?, ?)",
+          )
+          .bind(uid, mut.mutationId, now),
+      );
+      applied.push(mut.mutationId);
+      alreadyAppliedSet.add(mut.mutationId);
+      continue;
+    }
+
+    if (mut.entity === "goal") {
+      if (mut.op === "delete") {
+        const g = goalMap.get(mut.id);
+        seq += 1;
+        if (g) {
+          g.deleted = 1;
+          g.updatedSeq = seq;
+        }
+        statements.push(
+          binding
+            .prepare(
+              "UPDATE goals SET deleted = 1, updated_seq = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+            )
+            .bind(seq, now, mut.id, uid),
+          binding
+            .prepare(
+              "INSERT OR IGNORE INTO applied_mutations (user_id, mutation_id, applied_at) VALUES (?, ?, ?)",
+            )
+            .bind(uid, mut.mutationId, now),
+        );
+        applied.push(mut.mutationId);
+        alreadyAppliedSet.add(mut.mutationId);
+        continue;
+      }
+
+      const parsedGoal = GoalPayloadSchema.safeParse(mut.payload);
+      if (!parsedGoal.success || parsedGoal.data.id !== mut.id) {
+        rejected.push({
+          mutationId: mut.mutationId,
+          code: "VALIDATION_ERROR",
+          message: parsedGoal.success
+            ? "ID target tidak cocok."
+            : (parsedGoal.error.issues[0]?.message ?? "Data target tabungan tidak valid."),
+        });
+        continue;
+      }
+
+      const g = parsedGoal.data;
+      const existingGoal = goalMap.get(g.id);
+      const preservedSaved = existingGoal?.savedAmount ?? 0;
+      seq += 1;
+
+      goalMap.set(g.id, {
+        id: g.id,
+        userId: uid,
+        name: g.name,
+        targetAmount: g.targetAmount,
+        savedAmount: preservedSaved,
+        deadline: g.deadline ?? null,
+        walletId: g.walletId ?? null,
+        color: g.color,
+        archived: g.archived ? 1 : 0,
+        updatedSeq: seq,
+        deleted: 0,
+        updatedAt: now,
+      });
+
+      statements.push(
+        binding
+          .prepare(
+            `INSERT INTO goals (id, user_id, name, target_amount, saved_amount, deadline, wallet_id, color, archived, updated_seq, deleted, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               name = excluded.name,
+               target_amount = excluded.target_amount,
+               deadline = excluded.deadline,
+               wallet_id = excluded.wallet_id,
+               color = excluded.color,
+               archived = excluded.archived,
+               updated_seq = excluded.updated_seq,
+               deleted = 0,
+               updated_at = excluded.updated_at
+             WHERE goals.user_id = excluded.user_id`,
+          )
+          .bind(
+            g.id,
+            uid,
+            g.name,
+            g.targetAmount,
+            preservedSaved,
+            g.deadline ?? null,
+            g.walletId ?? null,
+            g.color,
+            g.archived ? 1 : 0,
+            seq,
+            now,
+          ),
+        binding
+          .prepare(
+            "INSERT OR IGNORE INTO applied_mutations (user_id, mutation_id, applied_at) VALUES (?, ?, ?)",
+          )
+          .bind(uid, mut.mutationId, now),
+      );
+      applied.push(mut.mutationId);
+      alreadyAppliedSet.add(mut.mutationId);
+      continue;
+    }
+
+    if (mut.entity === "recurring") {
+      if (mut.op === "delete") {
+        seq += 1;
+        statements.push(
+          binding
+            .prepare(
+              "UPDATE recurring SET deleted = 1, active = 0, updated_seq = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+            )
+            .bind(seq, now, mut.id, uid),
+          binding
+            .prepare(
+              "INSERT OR IGNORE INTO applied_mutations (user_id, mutation_id, applied_at) VALUES (?, ?, ?)",
+            )
+            .bind(uid, mut.mutationId, now),
+        );
+        applied.push(mut.mutationId);
+        alreadyAppliedSet.add(mut.mutationId);
+        continue;
+      }
+
+      const parsedRec = RecurringPayloadSchema.safeParse(mut.payload);
+      if (!parsedRec.success || parsedRec.data.id !== mut.id) {
+        rejected.push({
+          mutationId: mut.mutationId,
+          code: "VALIDATION_ERROR",
+          message: parsedRec.success
+            ? "ID berulang tidak cocok."
+            : (parsedRec.error.issues[0]?.message ?? "Data transaksi berulang tidak valid."),
+        });
+        continue;
+      }
+
+      const r = parsedRec.data;
+      const fromWallet = walletMap.get(r.template.walletId);
+      if (!fromWallet || fromWallet.deleted === 1) {
+        rejected.push({
+          mutationId: mut.mutationId,
+          code: "WALLET_NOT_FOUND",
+          message: "Dompet untuk jadwal berulang tidak ditemukan.",
+        });
+        continue;
+      }
+
+      seq += 1;
+      statements.push(
+        binding
+          .prepare(
+            `INSERT INTO recurring (id, user_id, template, rule, start_date, end_date, next_run_date, active, last_run_date, updated_seq, deleted, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               template = excluded.template,
+               rule = excluded.rule,
+               start_date = excluded.start_date,
+               end_date = excluded.end_date,
+               next_run_date = excluded.next_run_date,
+               active = excluded.active,
+               updated_seq = excluded.updated_seq,
+               deleted = 0,
+               updated_at = excluded.updated_at
+             WHERE recurring.user_id = excluded.user_id`,
+          )
+          .bind(
+            r.id,
+            uid,
+            JSON.stringify(r.template),
+            JSON.stringify(r.rule),
+            r.startDate,
+            r.endDate ?? null,
+            r.nextRunDate,
+            r.active ? 1 : 0,
             seq,
             now,
           ),
