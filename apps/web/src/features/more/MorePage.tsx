@@ -2,6 +2,7 @@ import {
   ChevronRight,
   Download,
   LogOut,
+  MessageSquare,
   Palette,
   Paperclip,
   User as UserIcon,
@@ -60,6 +61,13 @@ export function MorePage({ theme, onOpenAdd, onLongPressAdd }: MorePageProps) {
       label: ID_TEXT.receipts.pageTitle,
       desc: ID_TEXT.more.receiptsDesc,
       icon: Paperclip,
+      badge: 0,
+    },
+    {
+      to: "/tanya",
+      label: ID_TEXT.ai.pageTitle,
+      desc: ID_TEXT.ai.moreLinkDesc,
+      icon: MessageSquare,
       badge: 0,
     },
     {

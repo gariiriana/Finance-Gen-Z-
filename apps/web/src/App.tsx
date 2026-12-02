@@ -9,6 +9,7 @@ import { LoginPage } from "./features/auth/LoginPage.js";
 import { RegisterPage } from "./features/auth/RegisterPage.js";
 import { DevUiPage } from "./features/dev/DevUiPage.js";
 import { ExportPage } from "./features/export/ExportPage.js";
+import { AiChatPage } from "./features/ai/AiChatPage.js";
 import { BudgetsPage } from "./features/budgets/BudgetsPage.js";
 import { HomePage } from "./features/home/HomePage.js";
 import { MorePage } from "./features/more/MorePage.js";
@@ -183,6 +184,7 @@ function AuthenticatedWorkspace({
     | "profile"
     | "partner"
     | "export"
+    | "ai"
     | "more";
 }) {
   useSyncLifecycle();
@@ -308,6 +310,8 @@ function AuthenticatedWorkspace({
         <PartnerPage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
       ) : section === "export" ? (
         <ExportPage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
+      ) : section === "ai" ? (
+        <AiChatPage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
       ) : (
         <MorePage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
       )}
@@ -321,6 +325,7 @@ function AuthenticatedWorkspace({
           goals={goals}
           receipts={receipts}
           ocrConsent={me?.settings.ocrConsent ?? "unset"}
+          aiConsent={me?.settings.aiConsent ?? "unset"}
           periodMode={me?.settings.periodMode === "payday" && me.payday ? "payday" : "calendar"}
           payday={me?.payday ?? null}
           autoScanTrigger={autoScanTrigger}
@@ -449,6 +454,14 @@ export function AppRoutes() {
         element={
           <RequireAuth>
             <AuthenticatedWorkspace section="export" />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/tanya"
+        element={
+          <RequireAuth>
+            <AuthenticatedWorkspace section="ai" />
           </RequireAuth>
         }
       />

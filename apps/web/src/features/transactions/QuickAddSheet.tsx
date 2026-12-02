@@ -3,11 +3,13 @@ import {
   RECEIPT_MAX_PER_USER,
   parseDateTimeLocalWib,
   toDateTimeLocalWib,
+  type AiDraftResponse,
+  type DataCard,
   type OcrItem,
   type OcrResult,
   type PeriodMode,
 } from "@fgzm/shared";
-import { Paperclip, ScanLine, Trash2, X } from "lucide-react";
+import { Mic, Paperclip, ScanLine, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent, type SyntheticEvent } from "react";
 import { Link } from "react-router";
 import {
@@ -45,6 +47,8 @@ import { ReceiptThumbnail } from "../receipts/ReceiptThumbnail.js";
 import { ReceiptViewer } from "../receipts/ReceiptViewer.js";
 import { runLocalTesseractOcr } from "../receipts/tesseractOcr.js";
 import { evaluateBudgetThresholdToast } from "../budgets/budgetThreshold.js";
+import { AiDataCard } from "../ai/AiDataCard.js";
+import { VoiceInputControl } from "../ai/VoiceInputControl.js";
 
 export interface QuickAddSheetProps {
   open: boolean;
@@ -54,6 +58,7 @@ export interface QuickAddSheetProps {
   goals?: LocalGoalRow[];
   receipts: LocalReceiptIndexRow[];
   ocrConsent: "unset" | "granted" | "local-only";
+  aiConsent?: "unset" | "granted" | "declined";
   periodMode?: PeriodMode;
   payday?: number | null;
   autoScanTrigger?: boolean;
@@ -123,6 +128,7 @@ function QuickAddSheetBody({
   goals = [],
   receipts,
   ocrConsent,
+  aiConsent = "unset",
   periodMode = "calendar",
   payday = null,
   autoScanTrigger,
@@ -207,6 +213,15 @@ function QuickAddSheetBody({
   }>({ amount: false, category: false, date: false, merchant: false });
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
+
+  const [voiceOpen, setVoiceOpen] = useState<boolean>(false);
+  const [localAiConsent, setLocalAiConsent] = useState<"unset" | "granted" | "declined">(aiConsent);
+  const [voiceTranscript, setVoiceTranscript] = useState<string>("");
+  const [voiceDraftLoading, setVoiceDraftLoading] = useState<boolean>(false);
+  const [voiceDraftCard, setVoiceDraftCard] = useState<Extract<DataCard, { kind: "draft" }> | null>(
+    null,
+  );
+  const effectiveAiConsent = localAiConsent !== "unset" ? localAiConsent : aiConsent;
 
   const uploadAbortRef = useRef<AbortController | null>(null);
   const attachFileRef = useRef<HTMLInputElement | null>(null);
@@ -742,6 +757,137 @@ function QuickAddSheetBody({
             </div>
           )}
 
+          {!editingTx ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={submitting}
+                icon={<Mic size={16} strokeWidth={1.75} aria-hidden="true" />}
+                onClick={() => {
+                  setVoiceOpen((prev) => !prev);
+                }}
+              >
+                {ID_TEXT.voice.buttonLabel}
+              </Button>
+
+              {voiceOpen ? (
+                <div
+                  style={{
+                    padding: "12px",
+                    borderRadius: "var(--radius)",
+                    border: "1px solid var(--border)",
+                    backgroundColor: "var(--surface-2)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "10px",
+                  }}
+                >
+                  {effectiveAiConsent !== "granted" ? (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                      <p style={{ margin: 0, fontSize: "var(--text-xs)", color: "var(--text-2)" }}>
+                        {ID_TEXT.ai.consentBody}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        onClick={() => {
+                          void (async () => {
+                            await apiFetch("/api/me", getToken, {
+                              method: "PATCH",
+                              body: JSON.stringify({ settings: { aiConsent: "granted" } }),
+                            });
+                            setLocalAiConsent("granted");
+                            await onRefreshMe();
+                          })();
+                        }}
+                      >
+                        {ID_TEXT.ai.consentAccept}
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      <VoiceInputControl
+                        getToken={getToken}
+                        disabled={voiceDraftLoading}
+                        onTranscript={(text) => {
+                          setVoiceTranscript(text);
+                        }}
+                      />
+
+                      <label style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                        <span style={{ fontSize: "var(--text-xs)", color: "var(--text-2)" }}>
+                          {ID_TEXT.voice.transcriptLabel}
+                        </span>
+                        <textarea
+                          aria-label={ID_TEXT.voice.transcriptLabel}
+                          placeholder={ID_TEXT.voice.transcriptPlaceholder}
+                          rows={2}
+                          value={voiceTranscript}
+                          onChange={(e) => {
+                            setVoiceTranscript(e.target.value);
+                          }}
+                          style={{
+                            padding: "8px 10px",
+                            borderRadius: "var(--radius)",
+                            border: "1px solid var(--border)",
+                            backgroundColor: "var(--bg)",
+                            color: "var(--text)",
+                            fontFamily: "inherit",
+                            fontSize: "var(--text-sm)",
+                          }}
+                        />
+                      </label>
+
+                      <Button
+                        type="button"
+                        variant="primary"
+                        disabled={voiceDraftLoading || voiceTranscript.trim().length === 0}
+                        onClick={() => {
+                          void (async () => {
+                            setError(null);
+                            setVoiceDraftLoading(true);
+                            try {
+                              const resp = await apiFetch<AiDraftResponse>(
+                                "/api/ai/draft",
+                                getToken,
+                                {
+                                  method: "POST",
+                                  body: JSON.stringify({ text: voiceTranscript.trim() }),
+                                },
+                              );
+                              setVoiceDraftCard(resp.card);
+                            } catch (err: unknown) {
+                              setError(err instanceof Error ? err.message : ID_TEXT.apiError);
+                            } finally {
+                              setVoiceDraftLoading(false);
+                            }
+                          })();
+                        }}
+                      >
+                        {voiceDraftLoading
+                          ? ID_TEXT.voice.generatingDraft
+                          : ID_TEXT.voice.buildDraftButton}
+                      </Button>
+
+                      {voiceDraftCard ? (
+                        <AiDataCard
+                          card={voiceDraftCard}
+                          userId={userId}
+                          wallets={wallets}
+                          categories={categories}
+                          onDraftSaved={() => {
+                            onClose();
+                          }}
+                        />
+                      ) : null}
+                    </>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           <label
             style={{
               display: "inline-flex",
@@ -1078,6 +1224,7 @@ export function QuickAddSheet(props: QuickAddSheetProps) {
           goals={props.goals ?? []}
           receipts={props.receipts}
           ocrConsent={props.ocrConsent}
+          aiConsent={props.aiConsent ?? "unset"}
           periodMode={props.periodMode ?? "calendar"}
           payday={props.payday ?? null}
           autoScanTrigger={props.autoScanTrigger ?? false}
