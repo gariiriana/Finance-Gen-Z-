@@ -627,7 +627,7 @@ function QuickAddSheetBody({
             onChange={(e) => {
               handleDirectDigits(e.target.value);
             }}
-            className="tabular-nums"
+            className="tabular-nums fgzm-amount-desktop-input"
             style={{
               minHeight: "var(--touch-min)",
               width: "100%",
@@ -737,27 +737,32 @@ function QuickAddSheetBody({
                 gap: "8px",
               }}
             >
-              <div data-tour="scan-receipt-btn" style={{ display: "flex" }}>
+              <div data-tour="scan-receipt-btn" style={{ display: "flex", minWidth: 0 }}>
                 <Button
                   variant="secondary"
                   fullWidth
                   disabled={totalAttachedCount >= 3 || submitting}
                   icon={<ScanLine size={16} strokeWidth={1.75} aria-hidden="true" />}
+                  style={{ padding: "0 10px", fontSize: "var(--text-sm)" }}
                   onClick={handleScanButtonClick}
                 >
                   {ID_TEXT.ocr.scanButton}
                 </Button>
               </div>
-              <Button
-                variant="secondary"
-                disabled={totalAttachedCount >= 3 || submitting}
-                icon={<Paperclip size={16} strokeWidth={1.75} aria-hidden="true" />}
-                onClick={() => {
-                  attachFileRef.current?.click();
-                }}
-              >
-                {ID_TEXT.receipts.attachLabel}
-              </Button>
+              <div style={{ display: "flex", minWidth: 0 }}>
+                <Button
+                  variant="secondary"
+                  fullWidth
+                  disabled={totalAttachedCount >= 3 || submitting}
+                  icon={<Paperclip size={16} strokeWidth={1.75} aria-hidden="true" />}
+                  style={{ padding: "0 10px", fontSize: "var(--text-sm)" }}
+                  onClick={() => {
+                    attachFileRef.current?.click();
+                  }}
+                >
+                  {ID_TEXT.receipts.attachLabel}
+                </Button>
+              </div>
             </div>
           )}
 

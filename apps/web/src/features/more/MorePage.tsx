@@ -87,13 +87,17 @@ export function MorePage({ theme, onOpenAdd, onLongPressAdd, onReplayTutorial }:
       icon: Settings,
       badge: 0,
     },
-    {
-      to: "/dev/ui",
-      label: ID_TEXT.devUi.pageTitle,
-      desc: ID_TEXT.more.designDesc,
-      icon: Palette,
-      badge: 0,
-    },
+    ...(import.meta.env.DEV
+      ? [
+          {
+            to: "/dev/ui",
+            label: ID_TEXT.devUi.pageTitle,
+            desc: ID_TEXT.more.designDesc,
+            icon: Palette,
+            badge: 0,
+          },
+        ]
+      : []),
   ] as const;
 
   return (

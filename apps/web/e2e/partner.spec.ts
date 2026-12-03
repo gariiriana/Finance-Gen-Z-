@@ -203,8 +203,12 @@ test.describe("M10 Mode Berdua e2e (Invite, Accept, Hidden Wallet Isolation, Rea
       .click();
     await expect(page.getByText("Tersimpan", { exact: true })).toBeVisible({ timeout: 15_000 });
 
-    // Log out A
-    await page.getByRole("button", { name: "Keluar" }).click();
+    // Log out A via Lainnya
+    await page
+      .getByRole("link", { name: "Lainnya", exact: true })
+      .filter({ visible: true })
+      .click();
+    await page.getByRole("button", { name: "Keluar akun" }).click();
     await expect(page.getByRole("heading", { name: "Masuk ke Finance Gen Z&M" })).toBeVisible();
 
     // 2. User B (Bima): onboard, verify email, invite @sari_<suffix>
@@ -232,10 +236,10 @@ test.describe("M10 Mode Berdua e2e (Invite, Accept, Hidden Wallet Isolation, Rea
     );
 
     await page
-      .getByRole("link", { name: "Beranda", exact: true })
+      .getByRole("link", { name: "Lainnya", exact: true })
       .filter({ visible: true })
       .click();
-    await page.getByRole("button", { name: "Keluar" }).click();
+    await page.getByRole("button", { name: "Keluar akun" }).click();
     await expect(page.getByRole("heading", { name: "Masuk ke Finance Gen Z&M" })).toBeVisible();
 
     // 3. Log in A -> sees Home invite banner -> Accept in /berdua
@@ -251,10 +255,10 @@ test.describe("M10 Mode Berdua e2e (Invite, Accept, Hidden Wallet Isolation, Rea
     await expect(page.getByText(`Terhubung dengan @${handleB}.`)).toBeVisible({ timeout: 10_000 });
 
     await page
-      .getByRole("link", { name: "Beranda", exact: true })
+      .getByRole("link", { name: "Lainnya", exact: true })
       .filter({ visible: true })
       .click();
-    await page.getByRole("button", { name: "Keluar" }).click();
+    await page.getByRole("button", { name: "Keluar akun" }).click();
     await expect(page.getByRole("heading", { name: "Masuk ke Finance Gen Z&M" })).toBeVisible();
 
     // 4. Log in B -> switch to Sari -> verify isolation, read-only UI, budgets, screenshots & offline notice
@@ -338,10 +342,10 @@ test.describe("M10 Mode Berdua e2e (Invite, Accept, Hidden Wallet Isolation, Rea
     await expect(page.getByText("Mode Berdua diakhiri.")).toBeVisible({ timeout: 10_000 });
 
     await page
-      .getByRole("link", { name: "Beranda", exact: true })
+      .getByRole("link", { name: "Lainnya", exact: true })
       .filter({ visible: true })
       .click();
-    await page.getByRole("button", { name: "Keluar" }).click();
+    await page.getByRole("button", { name: "Keluar akun" }).click();
     await expect(page.getByRole("heading", { name: "Masuk ke Finance Gen Z&M" })).toBeVisible();
 
     await page.getByLabel("Email", { exact: true }).fill(emailA);

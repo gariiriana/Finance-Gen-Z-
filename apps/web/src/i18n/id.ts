@@ -34,7 +34,7 @@ export const ID_TEXT = {
     skip: "Lewati",
     finish: "Selesai",
     loading: "Memuat…",
-    logout: "Keluar",
+    logout: "Keluar akun",
     exampleEmptyTitle: "Belum ada catatan transaksi hari ini.",
     exampleEmptyAction: "Catat transaksi pertama",
   },
@@ -160,7 +160,7 @@ export const ID_TEXT = {
     sectionTitle: "Struk & foto bukti",
     quotaBadge: (used: number, max: number) =>
       `${String(used)} dari ${String(max)} struk tersimpan`,
-    attachLabel: "Lampirkan struk atau foto",
+    attachLabel: "Lampirkan foto",
     modeReceiptLabel: "Mode struk (hitam putih, hemat kuota)",
     compressing: "Memperkecil ukuran foto…",
     uploading: (pct: number) => `Mengunggah struk… ${String(pct)}%`,

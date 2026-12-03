@@ -230,6 +230,16 @@ textarea {
   }
 }
 
+.fgzm-amount-desktop-input {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .fgzm-amount-desktop-input {
+    display: block;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -12,7 +12,7 @@ import {
   type PeriodMode,
   type RecapTxInput,
 } from "@fgzm/shared";
-import { ChevronRight, LogOut, Wallet } from "lucide-react";
+import { ChevronRight, Wallet } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
@@ -71,7 +71,7 @@ function toRecapInput(row: LocalTransactionRow): RecapTxInput {
 }
 
 export function HomePage({ theme, onOpenAdd, onLongPressAdd, onEditTx }: HomePageProps) {
-  const { me, getIdToken, signOut } = useAuth();
+  const { me, getIdToken } = useAuth();
   const {
     state: partnerState,
     invites: partnerInvites,
@@ -259,17 +259,6 @@ export function HomePage({ theme, onOpenAdd, onLongPressAdd, onEditTx }: HomePag
             ...(onLongPressAdd ? { onAddLongPress: onLongPressAdd } : {}),
           }
         : {})}
-      headerRight={
-        <Button
-          variant="secondary"
-          icon={<LogOut size={16} strokeWidth={1.75} aria-hidden="true" />}
-          onClick={() => {
-            void signOut().then(() => navigate("/masuk", { replace: true }));
-          }}
-        >
-          {ID_TEXT.common.logout}
-        </Button>
-      }
     >
       <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
         <PartnerSwitcher />
@@ -351,9 +340,8 @@ export function HomePage({ theme, onOpenAdd, onLongPressAdd, onEditTx }: HomePag
                   to="/catatan"
                   style={{
                     display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "8px",
+                    flexDirection: "column",
+                    gap: "6px",
                     textDecoration: "none",
                     color: "var(--text)",
                     paddingTop: "10px",
@@ -361,21 +349,33 @@ export function HomePage({ theme, onOpenAdd, onLongPressAdd, onEditTx }: HomePag
                     minHeight: "var(--touch-min)",
                   }}
                 >
-                  <span
+                  <div
                     style={{
-                      fontSize: "var(--text-sm)",
-                      color: "var(--text-2)",
-                      display: "inline-flex",
+                      display: "flex",
                       alignItems: "center",
-                      gap: "4px",
+                      justifyContent: "space-between",
+                      gap: "8px",
                     }}
                   >
-                    <span>
+                    <span style={{ fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
                       {ID_TEXT.home.thisPeriodLabel} ({partnerOverview.periodRange.label})
                     </span>
-                    <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
-                  </span>
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    <ChevronRight
+                      size={16}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                      style={{ color: "var(--text-2)", flexShrink: 0 }}
+                    />
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "baseline",
+                      justifyContent: "flex-end",
+                      flexWrap: "wrap",
+                      gap: "12px",
+                    }}
+                  >
                     {partnerOverview.summary.income > 0 ? (
                       <MoneyText amount={partnerOverview.summary.income} kind="income" size="sm" />
                     ) : null}
@@ -640,9 +640,8 @@ export function HomePage({ theme, onOpenAdd, onLongPressAdd, onEditTx }: HomePag
                   to="/catatan"
                   style={{
                     display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "8px",
+                    flexDirection: "column",
+                    gap: "6px",
                     textDecoration: "none",
                     color: "var(--text)",
                     paddingTop: "8px",
@@ -650,21 +649,33 @@ export function HomePage({ theme, onOpenAdd, onLongPressAdd, onEditTx }: HomePag
                     minHeight: "var(--touch-min)",
                   }}
                 >
-                  <span
+                  <div
                     style={{
-                      fontSize: "var(--text-sm)",
-                      color: "var(--text-2)",
-                      display: "inline-flex",
+                      display: "flex",
                       alignItems: "center",
-                      gap: "4px",
+                      justifyContent: "space-between",
+                      gap: "8px",
                     }}
                   >
-                    <span>
+                    <span style={{ fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
                       {ID_TEXT.home.thisPeriodLabel} ({periodRange.label})
                     </span>
-                    <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
-                  </span>
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    <ChevronRight
+                      size={16}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                      style={{ color: "var(--text-2)", flexShrink: 0 }}
+                    />
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "baseline",
+                      justifyContent: "flex-end",
+                      flexWrap: "wrap",
+                      gap: "12px",
+                    }}
+                  >
                     {periodMetrics.income > 0 ? (
                       <MoneyText amount={periodMetrics.income} kind="income" size="sm" />
                     ) : null}

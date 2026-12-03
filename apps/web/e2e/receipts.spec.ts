@@ -112,7 +112,7 @@ test.describe("M5 Struk (compress, EXIF strip, AES-256-GCM D1 upload, viewer, qu
     await page.getByLabel("Nominal").fill("65000");
     await page.getByLabel("Catatan (opsional)").fill("Belanja bulanan");
 
-    await page.getByLabel("Lampirkan struk atau foto").setInputFiles({
+    await page.getByLabel("Lampirkan foto").setInputFiles({
       name: "struk-kamera.jpg",
       mimeType: "image/jpeg",
       buffer: sampleWithExif,

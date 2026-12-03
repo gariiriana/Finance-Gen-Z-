@@ -119,8 +119,12 @@ test.describe("M2 Auth & Bootstrap e2e (Auth Emulator + D1)", () => {
       });
     });
 
-    // 4. Logout deletes Dexie & redirects to /masuk
-    await page.getByRole("button", { name: "Keluar" }).click();
+    // 4. Logout from Lainnya deletes Dexie & redirects to /masuk
+    await page
+      .getByRole("link", { name: "Lainnya", exact: true })
+      .filter({ visible: true })
+      .click();
+    await page.getByRole("button", { name: "Keluar akun" }).click();
     await expect(page.getByRole("heading", { name: "Masuk ke Finance Gen Z&M" })).toBeVisible();
 
     const dbExistsAfterLogout = await page.evaluate(async () => {

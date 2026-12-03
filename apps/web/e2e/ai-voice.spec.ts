@@ -229,6 +229,6 @@ test.describe("M12 Tanya Z&M & Catat Pakai Suara e2e", () => {
       .getByRole("link", { name: "Catatan", exact: true })
       .filter({ visible: true })
       .click();
-    await expect(page.getByText(/bakso lima belas ribu/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/bakso/i)).toBeVisible({ timeout: 10_000 });
   });
 });

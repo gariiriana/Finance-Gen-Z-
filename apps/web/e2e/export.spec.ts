@@ -90,7 +90,7 @@ test.describe("M11 Ekspor Laporan e2e (PDF + Receipts, DOCX, XLSX, CSV BOM)", ()
     await page.getByRole("dialog").getByLabel("Nominal", { exact: true }).fill("35000");
     await page.getByRole("dialog").getByLabel("Toko / merchant (opsional)").fill("Kopi Tuku");
     await page.getByRole("dialog").getByLabel("Catatan (opsional)").fill("Es Kopi Susu");
-    const fileInput = page.getByRole("dialog").getByLabel("Lampirkan struk atau foto");
+    const fileInput = page.getByRole("dialog").getByLabel("Lampirkan foto");
     await fileInput.setInputFiles({
       name: "struk-tuku.png",
       mimeType: "image/png",

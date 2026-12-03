@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from "react-router";
 import { Skeleton, StatusNotice, Toast, Button } from "./components/ui/index.js";
 import { AuthActionPage } from "./features/auth/AuthActionPage.js";
@@ -7,7 +7,6 @@ import { AuthProvider, useAuth } from "./features/auth/AuthProvider.js";
 import { ForgotPasswordPage } from "./features/auth/ForgotPasswordPage.js";
 import { LoginPage } from "./features/auth/LoginPage.js";
 import { RegisterPage } from "./features/auth/RegisterPage.js";
-import { DevUiPage } from "./features/dev/DevUiPage.js";
 import { ExportPage } from "./features/export/ExportPage.js";
 import { AiChatPage } from "./features/ai/AiChatPage.js";
 import { BudgetsPage } from "./features/budgets/BudgetsPage.js";
@@ -35,6 +34,10 @@ import {
 } from "./sync/useSyncData.js";
 import { useSyncLifecycle } from "./sync/useSyncLifecycle.js";
 import { restoreTransactionLocal } from "./sync/writer.js";
+
+const DevUiPage = import.meta.env.DEV
+  ? lazy(() => import("./features/dev/DevUiPage.js").then((m) => ({ default: m.DevUiPage })))
+  : null;
 
 function useResolvedTheme(setting: "light" | "dark" | "system" | undefined): "light" | "dark" {
   const [searchParams] = useSearchParams();
@@ -596,7 +599,16 @@ export function AppRoutes() {
           </RequireAuth>
         }
       />
-      <Route path="/dev/ui" element={<DevUiPage />} />
+      {import.meta.env.DEV && DevUiPage ? (
+        <Route
+          path="/dev/ui"
+          element={
+            <Suspense fallback={<LoadingGate />}>
+              <DevUiPage />
+            </Suspense>
+          }
+        />
+      ) : null}
     </Routes>
   );
 }

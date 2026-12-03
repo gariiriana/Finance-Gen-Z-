@@ -102,9 +102,11 @@ export function AppShell({
             <Menu size={18} strokeWidth={1.75} aria-hidden="true" />
             <span>{ID_TEXT.nav.more}</span>
           </NavLink>
-          <NavLink to="/dev/ui" className="fgzm-sidebar-link">
-            <span>{ID_TEXT.nav.designSystem}</span>
-          </NavLink>
+          {import.meta.env.DEV ? (
+            <NavLink to="/dev/ui" className="fgzm-sidebar-link">
+              <span>{ID_TEXT.nav.designSystem}</span>
+            </NavLink>
+          ) : null}
         </nav>
       </aside>
 

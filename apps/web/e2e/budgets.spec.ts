@@ -108,9 +108,16 @@ test.describe("M7 Bagi Dana e2e (Largest Remainder, Templates, Threshold Toast, 
       .getByRole("button", { name: "Catat", exact: true })
       .filter({ visible: true })
       .click();
-    await page.getByRole("dialog").getByLabel("Nominal", { exact: true }).fill("1950000"); // 1.950.000 / 2.345.000 = 83% -> toast!
-    await page.getByRole("dialog").getByRole("button", { name: "Simpan" }).click();
-    await expect(page.getByRole("dialog")).toBeHidden({ timeout: 10_000 });
+    // Use mobile NumericKeypad at 375px (desktop input hidden on <768px per M15 audit)
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "1", exact: true }).click();
+    await dialog.getByRole("button", { name: "9", exact: true }).click();
+    await dialog.getByRole("button", { name: "5", exact: true }).click();
+    await dialog.getByRole("button", { name: "0", exact: true }).click();
+    await dialog.getByRole("button", { name: "000", exact: true }).click(); // 1.950.000 / 2.345.000 = 83% -> toast!
+    await expect(dialog.getByText("Rp1.950.000")).toBeVisible();
+    await dialog.getByRole("button", { name: "Simpan" }).click();
+    await expect(dialog).toBeHidden({ timeout: 10_000 });
 
     await expect(page.getByText(/Jatah Kebutuhan sudah 83% \(sisa Rp395\.000\)/)).toBeVisible({
       timeout: 10_000,
