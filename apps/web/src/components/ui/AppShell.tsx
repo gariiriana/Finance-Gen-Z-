@@ -59,6 +59,7 @@ export function AppShell({
         {onAddClick ? (
           <button
             type="button"
+            data-tour="quick-add-btn"
             onClick={handleAddButtonClick}
             onPointerDown={startLongPress}
             onPointerUp={clearLongPress}
@@ -85,19 +86,19 @@ export function AppShell({
           </button>
         ) : null}
         <nav className="fgzm-sidebar-nav">
-          <NavLink to="/" end className="fgzm-sidebar-link">
+          <NavLink to="/" end className="fgzm-sidebar-link" data-tour="nav-home">
             <Home size={18} strokeWidth={1.75} aria-hidden="true" />
             <span>{ID_TEXT.nav.home}</span>
           </NavLink>
-          <NavLink to="/catatan" className="fgzm-sidebar-link">
+          <NavLink to="/catatan" className="fgzm-sidebar-link" data-tour="nav-records">
             <ListOrdered size={18} strokeWidth={1.75} aria-hidden="true" />
             <span>{ID_TEXT.nav.records}</span>
           </NavLink>
-          <NavLink to="/anggaran" className="fgzm-sidebar-link">
+          <NavLink to="/anggaran" className="fgzm-sidebar-link" data-tour="nav-budgets">
             <PieChart size={18} strokeWidth={1.75} aria-hidden="true" />
             <span>{ID_TEXT.nav.budget}</span>
           </NavLink>
-          <NavLink to="/lainnya" className="fgzm-sidebar-link">
+          <NavLink to="/lainnya" className="fgzm-sidebar-link" data-tour="nav-more">
             <Menu size={18} strokeWidth={1.75} aria-hidden="true" />
             <span>{ID_TEXT.nav.more}</span>
           </NavLink>
@@ -136,11 +137,11 @@ export function AppShell({
         aria-label="Navigasi bawah"
         style={onAddClick ? undefined : { gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}
       >
-        <NavLink to="/" end className="fgzm-nav-item">
+        <NavLink to="/" end className="fgzm-nav-item" data-tour="nav-home">
           <Home size={20} strokeWidth={1.75} aria-hidden="true" />
           <span>{ID_TEXT.nav.home}</span>
         </NavLink>
-        <NavLink to="/catatan" className="fgzm-nav-item">
+        <NavLink to="/catatan" className="fgzm-nav-item" data-tour="nav-records">
           <ListOrdered size={20} strokeWidth={1.75} aria-hidden="true" />
           <span>{ID_TEXT.nav.records}</span>
         </NavLink>
@@ -148,6 +149,7 @@ export function AppShell({
           <div className="fgzm-fab-wrap">
             <button
               type="button"
+              data-tour="quick-add-btn"
               className="fgzm-fab-btn"
               aria-label={ID_TEXT.nav.add}
               onClick={handleAddButtonClick}
@@ -161,11 +163,11 @@ export function AppShell({
             <span className="fgzm-fab-label">{ID_TEXT.nav.add}</span>
           </div>
         ) : null}
-        <NavLink to="/anggaran" className="fgzm-nav-item">
+        <NavLink to="/anggaran" className="fgzm-nav-item" data-tour="nav-budgets">
           <PieChart size={20} strokeWidth={1.75} aria-hidden="true" />
           <span>{ID_TEXT.nav.budget}</span>
         </NavLink>
-        <NavLink to="/lainnya" className="fgzm-nav-item">
+        <NavLink to="/lainnya" className="fgzm-nav-item" data-tour="nav-more">
           <Menu size={20} strokeWidth={1.75} aria-hidden="true" />
           <span>{ID_TEXT.nav.more}</span>
         </NavLink>

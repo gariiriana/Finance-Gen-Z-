@@ -1,10 +1,12 @@
 import {
   ChevronRight,
   Download,
+  HelpCircle,
   LogOut,
   MessageSquare,
   Palette,
   Paperclip,
+  Settings,
   User as UserIcon,
   Users,
   Wallet,
@@ -21,9 +23,10 @@ export interface MorePageProps {
   theme: "light" | "dark";
   onOpenAdd: () => void;
   onLongPressAdd?: () => void;
+  onReplayTutorial?: () => void;
 }
 
-export function MorePage({ theme, onOpenAdd, onLongPressAdd }: MorePageProps) {
+export function MorePage({ theme, onOpenAdd, onLongPressAdd, onReplayTutorial }: MorePageProps) {
   const { me, getIdToken, signOut } = useAuth();
   const { state: partnerState, invites } = usePartner();
   const navigate = useNavigate();
@@ -75,6 +78,13 @@ export function MorePage({ theme, onOpenAdd, onLongPressAdd }: MorePageProps) {
       label: ID_TEXT.export.pageTitle,
       desc: ID_TEXT.export.moreLinkDesc,
       icon: Download,
+      badge: 0,
+    },
+    {
+      to: "/pengaturan",
+      label: ID_TEXT.settings.pageTitle,
+      desc: ID_TEXT.settings.moreLinkDesc,
+      icon: Settings,
       badge: 0,
     },
     {
@@ -196,6 +206,19 @@ export function MorePage({ theme, onOpenAdd, onLongPressAdd }: MorePageProps) {
             );
           })}
         </div>
+
+        {onReplayTutorial ? (
+          <Button
+            variant="secondary"
+            icon={<HelpCircle size={16} strokeWidth={1.75} aria-hidden="true" />}
+            onClick={() => {
+              onReplayTutorial();
+              void navigate("/");
+            }}
+          >
+            {ID_TEXT.settings.replayTutorialButton}
+          </Button>
+        ) : null}
 
         <Button
           variant="secondary"

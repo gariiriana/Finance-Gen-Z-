@@ -730,20 +730,24 @@ function QuickAddSheetBody({
             </div>
           ) : (
             <div
+              data-tour="voice-and-keypad-area"
               style={{
                 display: "grid",
                 gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
                 gap: "8px",
               }}
             >
-              <Button
-                variant="secondary"
-                disabled={totalAttachedCount >= 3 || submitting}
-                icon={<ScanLine size={16} strokeWidth={1.75} aria-hidden="true" />}
-                onClick={handleScanButtonClick}
-              >
-                {ID_TEXT.ocr.scanButton}
-              </Button>
+              <div data-tour="scan-receipt-btn" style={{ display: "flex" }}>
+                <Button
+                  variant="secondary"
+                  fullWidth
+                  disabled={totalAttachedCount >= 3 || submitting}
+                  icon={<ScanLine size={16} strokeWidth={1.75} aria-hidden="true" />}
+                  onClick={handleScanButtonClick}
+                >
+                  {ID_TEXT.ocr.scanButton}
+                </Button>
+              </div>
               <Button
                 variant="secondary"
                 disabled={totalAttachedCount >= 3 || submitting}

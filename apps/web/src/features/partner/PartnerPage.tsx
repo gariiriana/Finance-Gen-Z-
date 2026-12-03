@@ -6,6 +6,7 @@ import { ID_TEXT } from "../../i18n/id.js";
 import { useSyncStore } from "../../sync/engine.js";
 import { useAuth } from "../auth/AuthProvider.js";
 import { AvatarImage } from "../profile/AvatarImage.js";
+import { ContextualTipBanner } from "../tutorial/ContextualTipBanner.js";
 import { usePartner } from "./PartnerContext.js";
 
 export interface PartnerPageProps {
@@ -137,6 +138,7 @@ export function PartnerPage({ theme, onOpenAdd, onLongPressAdd }: PartnerPagePro
       {...(onLongPressAdd ? { onAddLongPress: onLongPressAdd } : {})}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+        <ContextualTipBanner userId={me?.id ?? ""} section="partner" />
         <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
           {ID_TEXT.partner.pageSubtitle}
         </p>

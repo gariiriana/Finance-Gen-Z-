@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import { completeMandatoryTutorial } from "./helpers.js";
 import sharp from "sharp";
 
 const screenshotsDir = resolve(import.meta.dirname, "../../../docs/progress/screenshots");
@@ -92,6 +93,7 @@ test.describe("M6 Scan Struk OCR e2e (Consent, Review Form, No Auto-Save, Fallba
     await expect(page.getByRole("heading", { name: "Halo, Tika" })).toBeVisible({
       timeout: 15_000,
     });
+    await completeMandatoryTutorial(page);
     await expect(page.getByText("Rp500.000")).toBeVisible({ timeout: 15_000 });
 
     // Open QuickAddSheet & click Scan struk -> Consent Dialog opens

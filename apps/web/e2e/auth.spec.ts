@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import { completeMandatoryTutorial } from "./helpers.js";
 
 const screenshotsDir = resolve(import.meta.dirname, "../../../docs/progress/screenshots");
 
@@ -101,6 +102,7 @@ test.describe("M2 Auth & Bootstrap e2e (Auth Emulator + D1)", () => {
     await expect(page.getByRole("heading", { name: "Halo, Nadia" })).toBeVisible({
       timeout: 15_000,
     });
+    await completeMandatoryTutorial(page);
     await expect(page.getByText(`@${handle}`)).toBeVisible();
 
     // Seed an entry in Dexie to verify logout deletes Dexie completely
@@ -171,5 +173,6 @@ test.describe("M2 Auth & Bootstrap e2e (Auth Emulator + D1)", () => {
     await expect(page.getByRole("heading", { name: "Halo, Nadia" })).toBeVisible({
       timeout: 15_000,
     });
+    await expect(page.locator("[data-tutorial-step]")).toHaveCount(0);
   });
 });

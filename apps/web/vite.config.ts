@@ -1,8 +1,71 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: "prompt",
+      injectRegister: "auto",
+      manifest: {
+        name: "Finance Gen Z&M",
+        short_name: "Finance Z&M",
+        description:
+          "Pencatatan dan pengelolaan keuangan pribadi local-first untuk Gen Z & Milenial.",
+        lang: "id",
+        start_url: "/",
+        scope: "/",
+        display: "standalone",
+        theme_color: "#FBF8F4",
+        background_color: "#FBF8F4",
+        icons: [
+          {
+            src: "/icon-192.png",
+            sizes: "192x192",
+            type: "image/png",
+            purpose: "any",
+          },
+          {
+            src: "/icon-192.png",
+            sizes: "192x192",
+            type: "image/png",
+            purpose: "maskable",
+          },
+          {
+            src: "/icon-512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "any",
+          },
+          {
+            src: "/icon-512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
+        ],
+      },
+      workbox: {
+        globPatterns: ["**/*.{js,css,html,svg,png,webp,woff,woff2}"],
+        navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/api\//, /^\/__\/auth\//],
+        runtimeCaching: [
+          {
+            urlPattern: /^\/api\/.*$/i,
+            handler: "NetworkOnly",
+          },
+          {
+            urlPattern: /^\/__\/auth\/.*$/i,
+            handler: "NetworkOnly",
+          },
+        ],
+      },
+      devOptions: {
+        enabled: false,
+      },
+    }),
+  ],
   server: {
     proxy: {
       "/api": {

@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import { completeMandatoryTutorial } from "./helpers.js";
 import sharp from "sharp";
 
 const screenshotsDir = resolve(import.meta.dirname, "../../../docs/progress/screenshots");
@@ -98,6 +99,7 @@ test.describe("M5 Struk (compress, EXIF strip, AES-256-GCM D1 upload, viewer, qu
     await expect(page.getByRole("heading", { name: "Halo, Siti" })).toBeVisible({
       timeout: 15_000,
     });
+    await completeMandatoryTutorial(page);
     await expect(page.getByText("Rp500.000")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("Tersimpan")).toBeVisible({ timeout: 15_000 });
 

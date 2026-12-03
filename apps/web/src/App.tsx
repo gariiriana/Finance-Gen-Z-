@@ -17,11 +17,15 @@ import { OnboardingPage } from "./features/onboarding/OnboardingPage.js";
 import { PartnerProvider } from "./features/partner/PartnerContext.js";
 import { PartnerPage } from "./features/partner/PartnerPage.js";
 import { ProfilePage } from "./features/profile/ProfilePage.js";
+import { SettingsPage } from "./features/settings/SettingsPage.js";
+import { TutorialOverlay } from "./features/tutorial/TutorialOverlay.js";
 import { QuickAddSheet } from "./features/transactions/QuickAddSheet.js";
 import { RecordsPage } from "./features/transactions/RecordsPage.js";
 import { ReceiptsGalleryPage } from "./features/receipts/ReceiptsGalleryPage.js";
 import { WalletsPage } from "./features/wallets/WalletsPage.js";
 import { ID_TEXT } from "./i18n/id.js";
+import { apiFetch } from "./lib/api.js";
+import { PwaUpdateBanner } from "./pwa/PwaUpdateBanner.js";
 import type { LocalGoalRow, LocalTransactionRow } from "./sync/db.js";
 import {
   useLocalCategories,
@@ -174,6 +178,9 @@ function RedirectIfAuthenticated({ children }: { children: ReactNode }) {
 
 function AuthenticatedWorkspace({
   section,
+  replayTutorialOpen,
+  onReplayTutorial,
+  onCloseReplayTutorial,
 }: {
   section:
     | "home"
@@ -185,7 +192,11 @@ function AuthenticatedWorkspace({
     | "partner"
     | "export"
     | "ai"
+    | "settings"
     | "more";
+  replayTutorialOpen: boolean;
+  onReplayTutorial: () => void;
+  onCloseReplayTutorial: () => void;
 }) {
   useSyncLifecycle();
 
@@ -312,8 +323,20 @@ function AuthenticatedWorkspace({
         <ExportPage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
       ) : section === "ai" ? (
         <AiChatPage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
+      ) : section === "settings" ? (
+        <SettingsPage
+          theme={theme}
+          onOpenAdd={handleOpenAdd}
+          onLongPressAdd={handleLongPressAdd}
+          onReplayTutorial={onReplayTutorial}
+        />
       ) : (
-        <MorePage theme={theme} onOpenAdd={handleOpenAdd} onLongPressAdd={handleLongPressAdd} />
+        <MorePage
+          theme={theme}
+          onOpenAdd={handleOpenAdd}
+          onLongPressAdd={handleLongPressAdd}
+          onReplayTutorial={onReplayTutorial}
+        />
       )}
 
       {userId ? (
@@ -360,11 +383,48 @@ function AuthenticatedWorkspace({
           setBudgetAlertMsg(null);
         }}
       />
+
+      {userId && me && me.onboardedAt !== null ? (
+        <TutorialOverlay
+          key={`${userId}:${String(replayTutorialOpen)}`}
+          open={me.tutorialCompletedAt === null || replayTutorialOpen}
+          userId={userId}
+          isReplay={me.tutorialCompletedAt !== null && replayTutorialOpen}
+          wallets={wallets}
+          categories={categories}
+          onSetSheetOpen={(openVal) => {
+            if (openVal) {
+              setEditingTx(null);
+              setAutoScanTrigger(false);
+            }
+            setSheetOpen(openVal);
+          }}
+          onComplete={async () => {
+            try {
+              await apiFetch("/api/me/tutorial-complete", getIdToken, { method: "POST" });
+              await refreshMe();
+            } finally {
+              onCloseReplayTutorial();
+            }
+          }}
+          onCloseReplay={onCloseReplayTutorial}
+        />
+      ) : null}
     </>
   );
 }
 
 export function AppRoutes() {
+  const [replayTutorialOpen, setReplayTutorialOpen] = useState(false);
+
+  const handleReplay = useCallback(() => {
+    setReplayTutorialOpen(true);
+  }, []);
+
+  const handleCloseReplay = useCallback(() => {
+    setReplayTutorialOpen(false);
+  }, []);
+
   return (
     <Routes>
       <Route
@@ -397,7 +457,12 @@ export function AppRoutes() {
         path="/"
         element={
           <RequireAuth>
-            <AuthenticatedWorkspace section="home" />
+            <AuthenticatedWorkspace
+              section="home"
+              replayTutorialOpen={replayTutorialOpen}
+              onReplayTutorial={handleReplay}
+              onCloseReplayTutorial={handleCloseReplay}
+            />
           </RequireAuth>
         }
       />
@@ -405,7 +470,12 @@ export function AppRoutes() {
         path="/catatan"
         element={
           <RequireAuth>
-            <AuthenticatedWorkspace section="records" />
+            <AuthenticatedWorkspace
+              section="records"
+              replayTutorialOpen={replayTutorialOpen}
+              onReplayTutorial={handleReplay}
+              onCloseReplayTutorial={handleCloseReplay}
+            />
           </RequireAuth>
         }
       />
@@ -413,7 +483,12 @@ export function AppRoutes() {
         path="/dompet"
         element={
           <RequireAuth>
-            <AuthenticatedWorkspace section="wallets" />
+            <AuthenticatedWorkspace
+              section="wallets"
+              replayTutorialOpen={replayTutorialOpen}
+              onReplayTutorial={handleReplay}
+              onCloseReplayTutorial={handleCloseReplay}
+            />
           </RequireAuth>
         }
       />
@@ -421,7 +496,12 @@ export function AppRoutes() {
         path="/struk"
         element={
           <RequireAuth>
-            <AuthenticatedWorkspace section="receipts" />
+            <AuthenticatedWorkspace
+              section="receipts"
+              replayTutorialOpen={replayTutorialOpen}
+              onReplayTutorial={handleReplay}
+              onCloseReplayTutorial={handleCloseReplay}
+            />
           </RequireAuth>
         }
       />
@@ -429,7 +509,12 @@ export function AppRoutes() {
         path="/anggaran"
         element={
           <RequireAuth>
-            <AuthenticatedWorkspace section="budget" />
+            <AuthenticatedWorkspace
+              section="budget"
+              replayTutorialOpen={replayTutorialOpen}
+              onReplayTutorial={handleReplay}
+              onCloseReplayTutorial={handleCloseReplay}
+            />
           </RequireAuth>
         }
       />
@@ -437,7 +522,12 @@ export function AppRoutes() {
         path="/profil"
         element={
           <RequireAuth>
-            <AuthenticatedWorkspace section="profile" />
+            <AuthenticatedWorkspace
+              section="profile"
+              replayTutorialOpen={replayTutorialOpen}
+              onReplayTutorial={handleReplay}
+              onCloseReplayTutorial={handleCloseReplay}
+            />
           </RequireAuth>
         }
       />
@@ -445,7 +535,12 @@ export function AppRoutes() {
         path="/berdua"
         element={
           <RequireAuth>
-            <AuthenticatedWorkspace section="partner" />
+            <AuthenticatedWorkspace
+              section="partner"
+              replayTutorialOpen={replayTutorialOpen}
+              onReplayTutorial={handleReplay}
+              onCloseReplayTutorial={handleCloseReplay}
+            />
           </RequireAuth>
         }
       />
@@ -453,7 +548,12 @@ export function AppRoutes() {
         path="/ekspor"
         element={
           <RequireAuth>
-            <AuthenticatedWorkspace section="export" />
+            <AuthenticatedWorkspace
+              section="export"
+              replayTutorialOpen={replayTutorialOpen}
+              onReplayTutorial={handleReplay}
+              onCloseReplayTutorial={handleCloseReplay}
+            />
           </RequireAuth>
         }
       />
@@ -461,7 +561,25 @@ export function AppRoutes() {
         path="/tanya"
         element={
           <RequireAuth>
-            <AuthenticatedWorkspace section="ai" />
+            <AuthenticatedWorkspace
+              section="ai"
+              replayTutorialOpen={replayTutorialOpen}
+              onReplayTutorial={handleReplay}
+              onCloseReplayTutorial={handleCloseReplay}
+            />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/pengaturan"
+        element={
+          <RequireAuth>
+            <AuthenticatedWorkspace
+              section="settings"
+              replayTutorialOpen={replayTutorialOpen}
+              onReplayTutorial={handleReplay}
+              onCloseReplayTutorial={handleCloseReplay}
+            />
           </RequireAuth>
         }
       />
@@ -469,7 +587,12 @@ export function AppRoutes() {
         path="/lainnya"
         element={
           <RequireAuth>
-            <AuthenticatedWorkspace section="more" />
+            <AuthenticatedWorkspace
+              section="more"
+              replayTutorialOpen={replayTutorialOpen}
+              onReplayTutorial={handleReplay}
+              onCloseReplayTutorial={handleCloseReplay}
+            />
           </RequireAuth>
         }
       />
@@ -483,6 +606,7 @@ export function App() {
     <BrowserRouter>
       <AuthProvider>
         <PartnerProvider>
+          <PwaUpdateBanner />
           <AppRoutes />
         </PartnerProvider>
       </AuthProvider>

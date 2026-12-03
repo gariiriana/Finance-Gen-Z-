@@ -10,6 +10,7 @@ import { useSyncStore } from "../../sync/engine.js";
 import { useAuth } from "../auth/AuthProvider.js";
 import { AiDataCard } from "./AiDataCard.js";
 import { VoiceInputControl } from "./VoiceInputControl.js";
+import { ContextualTipBanner } from "../tutorial/ContextualTipBanner.js";
 
 function createLocalUserMessage(conversationId: string | null, text: string): AiMessageRecord {
   const now = Date.now();
@@ -246,6 +247,7 @@ export function AiChatPage({ theme, onOpenAdd, onLongPressAdd }: AiChatPageProps
         </div>
 
         {!isOnline ? <StatusNotice tone="warn" message={ID_TEXT.ai.offlineNotice} /> : null}
+        {userId ? <ContextualTipBanner userId={userId} section="ai" /> : null}
         {errorMsg ? <StatusNotice tone="danger" message={errorMsg} /> : null}
         {toastMsg ? <StatusNotice tone="neutral" message={toastMsg} /> : null}
 

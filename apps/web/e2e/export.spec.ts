@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import { completeMandatoryTutorial } from "./helpers.js";
 
 const screenshotsDir = resolve(import.meta.dirname, "../../../docs/progress/screenshots");
 
@@ -59,6 +60,7 @@ test.describe("M11 Ekspor Laporan e2e (PDF + Receipts, DOCX, XLSX, CSV BOM)", ()
     await expect(page.getByRole("heading", { name: "Halo, Laras" })).toBeVisible({
       timeout: 15_000,
     });
+    await completeMandatoryTutorial(page);
 
     // 2. Record a transaction with an uploaded receipt photo
     const pngBytes = await page.evaluate(async () => {
@@ -125,7 +127,7 @@ test.describe("M11 Ekspor Laporan e2e (PDF + Receipts, DOCX, XLSX, CSV BOM)", ()
     await page.getByRole("button", { name: "Rentang custom" }).click();
     await page.getByLabel("Dari tanggal").fill("2025-01-01");
     await page.getByLabel("Sampai tanggal").fill("2026-06-01");
-    await expect(page.getByText(/maksimal 12 bulan/)).toBeVisible();
+    await expect(page.getByText(/Rentang ekspor custom maksimal 12 bulan/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Unduh PDF (.pdf)" })).toBeDisabled();
 
     // Switch back to Bulan ini

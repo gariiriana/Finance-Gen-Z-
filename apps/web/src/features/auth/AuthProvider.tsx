@@ -4,10 +4,12 @@ import {
   GoogleAuthProvider,
   OAuthProvider,
   createUserWithEmailAndPassword,
+  deleteUser,
   getRedirectResult,
   linkWithCredential,
   onAuthStateChanged,
   reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -51,6 +53,9 @@ export interface AuthContextValue {
   sendVerificationEmail: () => Promise<void>;
   reloadVerification: () => Promise<MeResponse | null>;
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
+  reauthenticatePassword: (password: string) => Promise<void>;
+  reauthenticateGoogle: () => Promise<void>;
+  deleteAccount: (confirmText: string) => Promise<void>;
   hasPasswordProvider: boolean;
 }
 
@@ -259,6 +264,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [firebaseUser],
   );
 
+  const reauthenticatePassword = useCallback(
+    async (password: string): Promise<void> => {
+      const current = auth.currentUser ?? firebaseUser;
+      if (!current || !current.email) {
+        throw new Error("Akun email/password tidak ditemukan.");
+      }
+      const cred = EmailAuthProvider.credential(current.email, password);
+      await reauthenticateWithCredential(current, cred);
+      await current.getIdToken(true);
+    },
+    [firebaseUser],
+  );
+
+  const reauthenticateGoogle = useCallback(async (): Promise<void> => {
+    const current = auth.currentUser ?? firebaseUser;
+    if (!current) {
+      throw new Error("Pengguna belum masuk.");
+    }
+    const provider = new GoogleAuthProvider();
+    await reauthenticateWithPopup(current, provider);
+    await current.getIdToken(true);
+  }, [firebaseUser]);
+
+  const deleteAccount = useCallback(
+    async (confirmText: string): Promise<void> => {
+      const current = auth.currentUser ?? firebaseUser;
+      if (!current) {
+        throw new Error("Sesi masuk tidak ditemukan.");
+      }
+      await apiFetch("/api/account", getIdToken, {
+        method: "DELETE",
+        body: JSON.stringify({ confirmText }),
+      });
+
+      setLocalDbLocked(true);
+      await clearLocalDatabase();
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem(`fgzm:tutorial-step:${current.uid}`);
+      }
+      try {
+        await deleteUser(current);
+      } catch {
+        await firebaseSignOut(auth);
+      }
+      setMe(null);
+      setFirebaseUser(null);
+      useSyncStore.getState().reset();
+    },
+    [firebaseUser, getIdToken],
+  );
+
   const hasPasswordProvider = Boolean(
     firebaseUser?.providerData.some((p) => p.providerId === "password"),
   );
@@ -283,6 +339,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sendVerificationEmail: sendVerificationEmailAction,
       reloadVerification,
       changePassword,
+      reauthenticatePassword,
+      reauthenticateGoogle,
+      deleteAccount,
       hasPasswordProvider,
     }),
     [
@@ -304,6 +363,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sendVerificationEmailAction,
       reloadVerification,
       changePassword,
+      reauthenticatePassword,
+      reauthenticateGoogle,
+      deleteAccount,
       hasPasswordProvider,
     ],
   );

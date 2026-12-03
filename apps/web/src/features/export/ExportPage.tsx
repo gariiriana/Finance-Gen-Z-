@@ -22,6 +22,7 @@ import {
   ProgressBar,
   StatusNotice,
 } from "../../components/ui/index.js";
+import { ContextualTipBanner } from "../tutorial/ContextualTipBanner.js";
 import { ID_TEXT } from "../../i18n/id.js";
 import type { LocalTransactionRow } from "../../sync/db.js";
 import { ensureMonthsLoaded, useSyncStore } from "../../sync/engine.js";
@@ -301,6 +302,7 @@ export function ExportPage({ theme, onOpenAdd, onLongPressAdd }: ExportPageProps
       {...(onLongPressAdd ? { onAddLongPress: onLongPressAdd } : {})}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+        {userId ? <ContextualTipBanner userId={userId} section="export" /> : null}
         <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--text-2)" }}>
           {ID_TEXT.export.pageSubtitle}
         </p>

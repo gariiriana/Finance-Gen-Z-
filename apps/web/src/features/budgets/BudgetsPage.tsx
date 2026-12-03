@@ -36,6 +36,7 @@ import {
   Skeleton,
   StatusNotice,
 } from "../../components/ui/index.js";
+import { ContextualTipBanner } from "../tutorial/ContextualTipBanner.js";
 import { ID_TEXT } from "../../i18n/id.js";
 import { apiFetch } from "../../lib/api.js";
 import type {
@@ -966,6 +967,9 @@ export function BudgetsPage({ theme, onOpenAdd, onLongPressAdd, onDepositGoal }:
     >
       <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
         <PartnerSwitcher />
+        {!isPartnerView && userId ? (
+          <ContextualTipBanner userId={userId} section="budgets" />
+        ) : null}
 
         <div
           role="tablist"

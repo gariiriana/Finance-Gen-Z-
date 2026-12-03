@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import { completeMandatoryTutorial } from "./helpers.js";
 
 const screenshotsDir = resolve(import.meta.dirname, "../../../docs/progress/screenshots");
 
@@ -57,6 +58,7 @@ test.describe("M4 Rekap & Beranda e2e (F5 + §10.5)", () => {
     await expect(page.getByRole("heading", { name: "Halo, Raka" })).toBeVisible({
       timeout: 15_000,
     });
+    await completeMandatoryTutorial(page);
     await expect(page.getByText("Rp2.000.000")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("Tersimpan")).toBeVisible({ timeout: 15_000 });
 

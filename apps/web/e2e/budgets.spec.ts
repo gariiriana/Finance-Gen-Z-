@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import { completeMandatoryTutorial } from "./helpers.js";
 
 const screenshotsDir = resolve(import.meta.dirname, "../../../docs/progress/screenshots");
 
@@ -59,6 +60,7 @@ test.describe("M7 Bagi Dana e2e (Largest Remainder, Templates, Threshold Toast, 
     await expect(page.getByRole("heading", { name: "Halo, Nanda" })).toBeVisible({
       timeout: 15_000,
     });
+    await completeMandatoryTutorial(page);
     await expect(page.getByText("Tersimpan")).toBeVisible({ timeout: 15_000 });
 
     // 2. Navigate to Bagi Dana (/anggaran)

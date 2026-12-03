@@ -326,7 +326,10 @@ export function HomePage({ theme, onOpenAdd, onLongPressAdd, onEditTx }: HomePag
                   gap: "12px",
                 }}
               >
-                <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <div
+                  data-tour="total-balance"
+                  style={{ display: "flex", flexDirection: "column", gap: "4px" }}
+                >
                   <span style={{ fontSize: "var(--text-xs)", color: "var(--text-2)" }}>
                     {ID_TEXT.home.netBalanceLabel}
                     {partnerOverview.hiddenWalletsCount > 0
@@ -564,7 +567,10 @@ export function HomePage({ theme, onOpenAdd, onLongPressAdd, onEditTx }: HomePag
                   gap: "8px",
                 }}
               >
-                <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <div
+                  data-tour="total-balance"
+                  style={{ display: "flex", flexDirection: "column", gap: "4px" }}
+                >
                   <span
                     style={{ fontSize: "var(--text-xs)", color: "var(--text-2)", fontWeight: 500 }}
                   >

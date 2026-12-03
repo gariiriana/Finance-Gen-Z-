@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import { completeMandatoryTutorial } from "./helpers.js";
 
 const screenshotsDir = resolve(import.meta.dirname, "../../../docs/progress/screenshots");
 
@@ -56,6 +57,7 @@ test.describe("M8 Goals & Recurring e2e (Savings Goals, Deposit Link, Recurring 
     await expect(page.getByRole("heading", { name: "Halo, Tara" })).toBeVisible({
       timeout: 15_000,
     });
+    await completeMandatoryTutorial(page);
     await expect(page.getByText("Tersimpan")).toBeVisible({ timeout: 15_000 });
 
     // Open Anggaran -> Target tabungan tab
