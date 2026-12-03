@@ -122,11 +122,11 @@ test.describe("M15 Audit Fixes: Production CSP Tesseract, /dev/ui Gate, & UI Pol
     const receiptSvg = `
       <svg xmlns="http://www.w3.org/2000/svg" width="900" height="700">
         <rect width="900" height="700" fill="#ffffff"/>
-        <text x="80" y="140" font-family="DejaVu Sans, Arial, sans-serif" font-size="44" font-weight="bold" fill="#111111">WARUNG KOPI</text>
-        <text x="80" y="230" font-family="DejaVu Sans, Arial, sans-serif" font-size="36" fill="#111111">Kopi Susu 1x   Rp 25.000</text>
-        <text x="80" y="300" font-family="DejaVu Sans, Arial, sans-serif" font-size="36" fill="#111111">Roti Bakar 1x  Rp 20.000</text>
-        <text x="80" y="400" font-family="DejaVu Sans, Arial, sans-serif" font-size="44" font-weight="bold" fill="#111111">TOTAL          Rp 45.000</text>
-        <text x="80" y="480" font-family="DejaVu Sans, Arial, sans-serif" font-size="34" fill="#111111">TUNAI          Rp 50.000</text>
+        <text x="80" y="140" font-family="Liberation Sans, DejaVu Sans, Arial, sans-serif" font-size="44" font-weight="bold" fill="#111111">WARUNG KOPI</text>
+        <text x="80" y="230" font-family="Liberation Sans, DejaVu Sans, Arial, sans-serif" font-size="36" fill="#111111">Kopi Susu 1x   Rp 25.000</text>
+        <text x="80" y="300" font-family="Liberation Sans, DejaVu Sans, Arial, sans-serif" font-size="36" fill="#111111">Roti Bakar 1x  Rp 20.000</text>
+        <text x="80" y="400" font-family="Liberation Sans, DejaVu Sans, Arial, sans-serif" font-size="44" font-weight="bold" fill="#111111">TOTAL          Rp 45.000</text>
+        <text x="80" y="480" font-family="Liberation Sans, DejaVu Sans, Arial, sans-serif" font-size="34" fill="#111111">TUNAI          Rp 50.000</text>
       </svg>
     `;
     const receiptJpeg = await sharp(Buffer.from(receiptSvg)).jpeg({ quality: 92 }).toBuffer();

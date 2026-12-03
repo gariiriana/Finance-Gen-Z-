@@ -11,6 +11,6 @@ export default defineConfig({
     command: "pnpm --dir ../.. dev",
     url: "http://localhost:5173",
     reuseExistingServer: !process.env.CI,
-    timeout: 90_000,
+    timeout: 180_000,
   },
 });
