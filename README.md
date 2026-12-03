@@ -46,3 +46,7 @@ Aplikasi pencatatan dan pengaturan keuangan pribadi (PWA, local-first) untuk Gen
    pnpm typecheck
    pnpm test
    ```
+
+## Rilis & Setup Produksi
+
+Lihat panduan lengkap langkah manual pemilik proyek (Cloudflare D1, Workers AI, rahasia, Firebase Auth, domain kustom, email anti-spam, dan smoke test) di [`docs/SETUP.md`](docs/SETUP.md).
