@@ -8,6 +8,7 @@ import {
   apiSecurityHeaders,
   applyHtmlSecurityHeaders,
   bodyLimitMiddleware,
+  isHttpsRequest,
 } from "./middleware/security.js";
 import { handleRoutes } from "./routes/handles.js";
 import { accountRoutes } from "./routes/account.js";
@@ -113,7 +114,9 @@ export function createApp(options?: {
       return jsonError(c, 404, "NOT_FOUND", "Endpoint tidak ditemukan.");
     }
     const assetRes = await c.env.ASSETS.fetch(c.req.raw);
-    return applyHtmlSecurityHeaders(assetRes, c.env);
+    return applyHtmlSecurityHeaders(assetRes, c.env, {
+      isHttps: isHttpsRequest(c.req.url, c.req.header("x-forwarded-proto")),
+    });
   });
 
   return app;

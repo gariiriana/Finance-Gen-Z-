@@ -5,6 +5,12 @@ import { jsonError, type AppContext } from "../lib/errors.js";
 const MAX_JSON_BODY_BYTES = 256 * 1024;
 const MAX_MULTIPART_BODY_BYTES = 1024 * 1024;
 
+export function isHttpsRequest(url: string, forwardedProto?: string | null): boolean {
+  return (
+    url.startsWith("https://") || forwardedProto?.split(",")[0]?.trim().toLowerCase() === "https"
+  );
+}
+
 export const apiSecurityHeaders: MiddlewareHandler<AppContext> = async (c, next) => {
   const requestId = c.req.header("X-Request-Id") ?? crypto.randomUUID();
   c.set("requestId", requestId);
@@ -14,6 +20,9 @@ export const apiSecurityHeaders: MiddlewareHandler<AppContext> = async (c, next)
   c.header("Referrer-Policy", "strict-origin-when-cross-origin");
   if (!c.res.headers.has("Cache-Control")) {
     c.header("Cache-Control", "no-store");
+  }
+  if (isHttpsRequest(c.req.url, c.req.header("x-forwarded-proto"))) {
+    c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   }
 };
 
@@ -61,17 +70,27 @@ export function buildCspHeader(env: ApiEnv): string {
   ].join("; ");
 }
 
-export function applyHtmlSecurityHeaders(res: Response, env: ApiEnv): Response {
+export function applyHtmlSecurityHeaders(
+  res: Response,
+  env: ApiEnv,
+  options?: { isHttps?: boolean },
+): Response {
   const contentType = res.headers.get("Content-Type") ?? "";
-  if (!contentType.includes("text/html")) {
+  const isHtml = contentType.includes("text/html");
+  if (!isHtml && !options?.isHttps) {
     return res;
   }
 
   const headers = new Headers(res.headers);
-  headers.set("Content-Security-Policy", buildCspHeader(env));
   headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  headers.set("Permissions-Policy", "camera=(self), geolocation=(), microphone=(self)");
+  if (isHtml) {
+    headers.set("Content-Security-Policy", buildCspHeader(env));
+    headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    headers.set("Permissions-Policy", "camera=(self), geolocation=(), microphone=(self)");
+  }
+  if (options?.isHttps) {
+    headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
   return new Response(res.body, {
     status: res.status,
     statusText: res.statusText,
