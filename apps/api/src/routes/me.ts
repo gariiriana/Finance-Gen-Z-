@@ -367,3 +367,33 @@ meRoutes.post("/rebuild", async (c) => {
   const result = await rebuildUserLedger(c.env, uid, shard);
   return c.json({ ok: true, ...result });
 });
+
+meRoutes.post("/tutorial-complete", async (c) => {
+  const uid = c.get("uid");
+  const claims = c.get("tokenClaims");
+  if (!uid || !claims) {
+    return jsonError(c, 401, "UNAUTHORIZED", "Token sesi tidak ditemukan.");
+  }
+
+  const core = coreDb(c.env);
+  const [existing] = await core.select().from(users).where(eq(users.id, uid)).limit(1);
+  if (!existing) {
+    return jsonError(c, 403, "NOT_BOOTSTRAPPED", "Akun belum disiapkan.");
+  }
+
+  const now = Date.now();
+  if (existing.tutorialCompletedAt === null) {
+    await core
+      .update(users)
+      .set({ tutorialCompletedAt: now, updatedAt: now })
+      .where(eq(users.id, uid));
+  }
+
+  const [updated] = await core.select().from(users).where(eq(users.id, uid)).limit(1);
+  if (!updated) {
+    return jsonError(c, 500, "INTERNAL_ERROR", "Gagal memperbarui status tutorial.");
+  }
+
+  const user = await buildMeResponse(c.env, updated, claims);
+  return c.json({ user });
+});
