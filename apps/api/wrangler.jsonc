@@ -7,7 +7,16 @@
     "directory": "../web/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/__/auth/*"],
+    "run_worker_first": [
+      "/*",
+      "!/assets/*",
+      "!/tesseract/*",
+      "!/sw.js",
+      "!/workbox-*.js",
+      "!/manifest.webmanifest",
+      "!/icon-*.png",
+      "!/favicon.ico",
+    ],
   },
   "d1_databases": [
     {
@@ -83,8 +92,8 @@
     "APP_ENV": "production",
     "RECEIPT_MAX_PER_USER": "20",
     "RECEIPT_RETENTION_DAYS": "90",
-    "GEMINI_MODEL_OCR": "gemini-2.5-flash",
-    "GEMINI_MODEL_CHAT": "gemini-2.5-flash",
+    "GEMINI_MODEL_OCR": "gemini-3.5-flash-lite",
+    "GEMINI_MODEL_CHAT": "gemini-3.5-flash-lite",
     "WORKERS_AI_MODEL_VISION": "@cf/meta/llama-4-scout-17b-16e-instruct",
     "WORKERS_AI_MODEL_CHAT": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "WORKERS_AI_MODEL_STT": "@cf/openai/whisper-large-v3-turbo",

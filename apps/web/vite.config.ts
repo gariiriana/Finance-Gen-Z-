@@ -48,8 +48,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,webp,woff,woff2}"],
+        globIgnores: ["tesseract/**"],
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//, /^\/__\/auth\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/__\/auth\//, /^\/tesseract\//],
         runtimeCaching: [
           {
             urlPattern: /^\/api\/.*$/i,
@@ -58,6 +59,13 @@ export default defineConfig({
           {
             urlPattern: /^\/__\/auth\/.*$/i,
             handler: "NetworkOnly",
+          },
+          {
+            urlPattern: /^\/tesseract\/.*$/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "tesseract-ocr-assets-v1",
+            },
           },
         ],
       },
@@ -81,6 +89,7 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    assetsInlineLimit: 0,
     rolldownOptions: {
       output: {
         manualChunks(id) {
