@@ -102,3 +102,37 @@ Risiko/sisa masalah: <atau "tidak ada">
 - Lupa password: halaman `/auth/aksi` sendiri, pesan sama untuk email terdaftar maupun tidak.
 - Tutorial wajib berupa spotlight pada elemen asli dengan tombol Lanjut.
 - UI sesuai PRD §10, tanpa satu pun larangan di §10.6.
+
+---
+
+## Prompt C (perbaikan hasil audit 3 Des 2026, jalankan setelah M14)
+
+Kamu melanjutkan **Finance Gen Z&M**. Ini milestone **M15: perbaikan hasil audit**. Audit independen menemukan bahwa semua test lokal lulus (84 unit + 17 E2E), tetapi ada celah berikut. Kerjakan berurutan. Setiap butir punya bukti yang wajib dilampirkan di `docs/progress/M15.md`.
+
+1. **CI GitHub selalu merah.** Ke-15 run "CI" gagal di langkah `pnpm lint`, karena `apps/api/worker-configuration.d.ts` di-gitignore dan baru dibuat oleh `wrangler types` di langkah typecheck, sedangkan lint (typed rules) jalan lebih dulu sehingga tipe D1/fetch/cron tidak ditemukan.
+   - Perbaiki: jalankan `pnpm --filter api exec wrangler types` **sebelum** lint di `ci.yml` dan `deploy.yml` (atau jadikan bagian dari skrip `lint`).
+   - Naikkan action ke versi yang mendukung Node 24 (`actions/checkout`, `actions/setup-node`, `pnpm/action-setup`).
+   - **Bukti:** tautan run GitHub Actions "CI" berstatus **success** untuk commit M15.
+2. **Tesseract akan diblokir CSP di produksi.** `tesseractOcr.ts` memanggil `createWorker(["ind","eng"])` tanpa `workerPath`/`corePath`/`langPath`, sehingga mengunduh dari jsdelivr/projectnaptha. CSP produksi hanya mengizinkan `'self'`.
+   - Perbaiki: host sendiri semua aset di `apps/web/public/tesseract/` (worker, core wasm termasuk varian SIMD, `ind.traineddata.gz`, `eng.traineddata.gz`, versi disematkan), lalu set ketiga path tersebut. Sesuai PRD §5.2.
+   - **Bukti:** test Playwright pada **build produksi** (Worker + static assets, CSP aktif) yang memblokir semua request ke origin selain `'self'`, dan Tesseract tetap berhasil membaca 1 gambar struk contoh.
+3. **Kecerdasan AI belum pernah diuji dengan model asli.** Test AI/OCR saat ini memakai mock, fixture OCR berupa teks (bukan foto), dan penolakan topik bergantung pada regex.
+   - Buat `pnpm --filter api eval:live` yang memanggil **Gemini asli** memakai key di `apps/api/.dev.vars` (jangan pernah mencetak key), berurutan dengan jeda agar hemat kuota. Isinya:
+     - 25 pertanyaan data (target ≥ 23 benar);
+     - 20 off-topic/jailbreak yang ada **ditambah 15 parafrase baru yang tidak cocok dengan regex mana pun** (target 35/35 ditolak; kalau ada yang lolos, perbaiki prompt sistem/guard, jangan hanya menambah regex);
+     - 20 kalimat draf suara (nominal ≥ 19/20, kategori ≥ 16/20).
+
+     Simpan hasilnya di `docs/progress/EVAL.md`.
+   - OCR foto: minta pemilik menaruh 10 foto struk asli di folder **yang di-gitignore** `apps/api/eval/private-receipts/` (foto struk pribadi tidak boleh masuk repo publik). Ukur total benar ≥ 9/10 via Gemini. Kalau foto belum ada, tulis di laporan sebagai "menunggu pemilik".
+4. **Halaman `/dev/ui` ("Desain Sistem") ikut tampil di produksi.** Route dan tautannya (sidebar `AppShell`, `MorePage`) hanya boleh ada saat `import.meta.env.DEV`.
+   - **Bukti:** build produksi tidak memuat route itu (test).
+5. **Kata "Keluar" bentrok:** dipakai untuk logout **dan** tipe transaksi pengeluaran.
+   - Ubah label logout jadi **"Keluar akun"** di `i18n/id.ts`.
+   - Pindahkan tombol logout dari header Beranda ke Lainnya/Pengaturan (header Beranda cukup salam + status sinkron).
+6. **Rapikan UI** (bandingkan dengan PRD §10.5 dan §10.6):
+   - Sheet Catat transaksi: hilangkan kolom angka ganda di bawah nominal besar di mobile (keypad custom sudah cukup; input keyboard tetap untuk desktop).
+   - Tombol "Lampirkan struk atau foto" meluber di 375 px. Perbaiki (misalnya label "Lampirkan foto").
+   - Baris "Periode ini (Desember 2026) › +Rp500.000 −Rp45.000" di Beranda terlalu padat. Susun ulang jadi dua baris yang rapi.
+   - **Bukti:** screenshot ulang 375 px & 1280 px, terang & gelap, di `docs/progress/screenshots/m15-*`.
+
+Setelah semua butir: jalankan format, lint, typecheck, test, build, dan E2E. Push ke `main`, pastikan CI GitHub **hijau**, lalu **berhenti dan laporkan** dengan format laporan biasa. Tambahkan juga baris "Status CI GitHub: <tautan run> = success".
