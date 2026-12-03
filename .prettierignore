@@ -9,3 +9,5 @@ migrations
 docs/PRD.md
 docs/ANTIGRAVITY-PROMPT.md
 apps/api/worker-configuration.d.ts
+
+apps/web/public/tesseract

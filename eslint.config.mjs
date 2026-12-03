@@ -6,7 +6,14 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "**/.wrangler/**", "**/coverage/**", "**/*.d.ts"],
+    ignores: [
+      "**/dist/**",
+      "**/node_modules/**",
+      "**/.wrangler/**",
+      "**/coverage/**",
+      "**/*.d.ts",
+      "apps/web/public/tesseract/**",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
@@ -41,6 +48,12 @@ export default tseslint.config(
     files: ["apps/api/**/*.ts"],
     languageOptions: {
       globals: globals.serviceworker,
+    },
+  },
+  {
+    files: ["apps/api/scripts/**/*.ts"],
+    languageOptions: {
+      globals: globals.node,
     },
   },
   {

@@ -12,7 +12,7 @@
     "dev:no-auth": "concurrently -n web,api -c cyan,yellow \"pnpm --filter web dev\" \"pnpm --filter api dev\"",
     "dev:auth": "firebase emulators:start --only auth --project finance-gen-z",
     "build": "pnpm --filter shared build && pnpm --filter web build",
-    "lint": "eslint .",
+    "lint": "pnpm --filter api exec wrangler types && eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck",

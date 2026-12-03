@@ -6,6 +6,8 @@
 **/.dev.vars
 *.local
 service-account*.json
+apps/api/eval/private-receipts/*
+!apps/api/eval/private-receipts/.gitkeep
 
 # Build & deps
 node_modules/
