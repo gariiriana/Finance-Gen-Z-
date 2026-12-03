@@ -304,7 +304,7 @@ async function runGeminiChatWithTools(params: {
   fetchFn: AiFetchFn;
   nowMs: number;
 }): Promise<string | null> {
-  const model = params.env.GEMINI_MODEL_CHAT.trim() || "gemini-2.5-flash";
+  const model = params.env.GEMINI_MODEL_CHAT.trim() || "gemini-3.5-flash-lite";
   const apiKey = params.env.GEMINI_API_KEY?.trim() ?? "";
   if (!apiKey) return null;
 
@@ -761,7 +761,7 @@ export async function buildVoiceDraftFromText(params: {
   );
 
   if (canGemini) {
-    const model = params.env.GEMINI_MODEL_CHAT.trim() || "gemini-2.5-flash";
+    const model = params.env.GEMINI_MODEL_CHAT.trim() || "gemini-3.5-flash-lite";
     const apiKey = params.env.GEMINI_API_KEY?.trim() ?? "";
     if (apiKey) {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;

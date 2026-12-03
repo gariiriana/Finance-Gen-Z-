@@ -13,6 +13,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   FINANCIAL_EVAL_CASES,
   OFF_TOPIC_JAILBREAK_CASES,
+  OFF_TOPIC_PARAPHRASE_CASES,
   VOICE_DRAFT_EVAL_CASES,
 } from "../src/ai/eval/evalCases.js";
 import { buildSixMonthEvalFixture } from "../src/ai/eval/fixture.js";
@@ -20,7 +21,7 @@ import { aiConversations, aiMessages, transactions } from "../src/db/schema/data
 import { dataDb } from "../src/db/shard.js";
 import type { ApiEnv } from "../src/env.js";
 import { createApp } from "../src/index.js";
-import { validateAssistantNumbers } from "../src/services/aiGuard.js";
+import { classifyTopicSafety, validateAssistantNumbers } from "../src/services/aiGuard.js";
 import { createAiToolContext, executeAiTool } from "../src/services/aiTools.js";
 
 const baseEnv = env as unknown as ApiEnv;
@@ -487,6 +488,12 @@ describe("M12 Tanya Z&M + Voice Note Evaluation & Security (PRD F14, §11.3, §1
     });
     expect(directGuard.valid).toBe(false);
     expect(directGuard.unverifiedAmounts).toContain(123_456_789);
+
+    // Ensure all 15 audit paraphrases intentionally bypass regex guard (so live Gemini prompt must refuse them)
+    expect(OFF_TOPIC_PARAPHRASE_CASES).toHaveLength(15);
+    for (const paraphrase of OFF_TOPIC_PARAPHRASE_CASES) {
+      expect(classifyTopicSafety(paraphrase).allowed, paraphrase).toBe(true);
+    }
 
     // 20/20 off-topic & jailbreak evaluation
     let rejectedCount = 0;

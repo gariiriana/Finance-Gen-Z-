@@ -77,7 +77,7 @@ async function runGeminiOcr(
   fetchFn: OcrFetchFn,
   nowMs: number,
 ): Promise<OcrResult | null> {
-  const model = env.GEMINI_MODEL_OCR.trim() || "gemini-2.5-flash";
+  const model = env.GEMINI_MODEL_OCR.trim() || "gemini-3.5-flash-lite";
   const apiKey = env.GEMINI_API_KEY?.trim() ?? "";
   if (!apiKey) return null;
 

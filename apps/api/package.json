@@ -7,6 +7,7 @@
     "dev": "wrangler dev --local --port 8787 --var APP_ENV:development --var FIREBASE_AUTH_EMULATOR_HOST:127.0.0.1:9099",
     "typecheck": "wrangler types && tsc --noEmit",
     "test": "vitest run",
+    "eval:live": "tsx scripts/eval-live.ts",
     "db:generate": "drizzle-kit generate --config=drizzle.core.config.ts && drizzle-kit generate --config=drizzle.data.config.ts && drizzle-kit generate --config=drizzle.media.config.ts"
   },
   "dependencies": {
